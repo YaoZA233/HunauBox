@@ -19,7 +19,6 @@ class _PhysicalFitnessPageState extends State<PhysicalFitnessPage> {
   final _captcha = TextEditingController();
   final _service = PhysicalFitnessService();
   Uint8List? _captchaImage;
-  PhysicalFitnessResult? _result;
   String? _error;
   bool _loading = false;
   bool _captchaLoading = false;
@@ -42,15 +41,18 @@ class _PhysicalFitnessPageState extends State<PhysicalFitnessPage> {
   }
 
   Future<void> _refreshCaptcha() async {
-    setState(() => _captchaLoading = true);
+    if (_captchaLoading) return;
+    setState(() {
+      _captchaLoading = true;
+      _error = null;
+    });
     try {
       final image = await _service.fetchCaptcha();
-      if (mounted) {
-        setState(() {
-          _captchaImage = image;
-          _captcha.clear();
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _captchaImage = image;
+        _captcha.clear();
+      });
     } catch (error) {
       if (mounted) setState(() => _error = _message(error));
     } finally {
@@ -65,10 +67,10 @@ class _PhysicalFitnessPageState extends State<PhysicalFitnessPage> {
       setState(() => _error = '请填写学号、密码和验证码');
       return;
     }
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _loading = true;
       _error = null;
-      _result = null;
     });
     try {
       final storage = SecureStorageHelper();
@@ -79,14 +81,20 @@ class _PhysicalFitnessPageState extends State<PhysicalFitnessPage> {
         password: _password.text,
         captcha: _captcha.text,
       );
-      if (mounted) setState(() => _result = result);
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => PhysicalFitnessResultPage(
+            service: _service,
+            initialResult: result,
+          ),
+        ),
+      );
+      if (mounted) await _refreshCaptcha();
     } catch (error) {
       if (mounted) setState(() => _error = _message(error));
     } finally {
-      if (mounted) {
-        setState(() => _loading = false);
-        await _refreshCaptcha();
-      }
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -109,22 +117,10 @@ class _PhysicalFitnessPageState extends State<PhysicalFitnessPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('体测成绩')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
         children: [
-          Text(
-            '大学生体质健康测试',
-            style: Theme.of(
-              context,
-            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '登录学校体测系统查询成绩',
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
-          ),
-          const SizedBox(height: 24),
+          _LoginHeader(colors: colors),
+          const SizedBox(height: 26),
           TextField(
             controller: _student,
             keyboardType: TextInputType.number,
@@ -156,6 +152,7 @@ class _PhysicalFitnessPageState extends State<PhysicalFitnessPage> {
           ),
           const SizedBox(height: 12),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: TextField(
@@ -164,18 +161,18 @@ class _PhysicalFitnessPageState extends State<PhysicalFitnessPage> {
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => _loading ? null : _login(),
                   decoration: const InputDecoration(
-                    labelText: '验证码',
+                    labelText: '图片验证码',
                     prefixIcon: Icon(Icons.verified_user_outlined),
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               SizedBox(
-                width: 112,
+                width: 116,
                 height: 56,
                 child: Material(
                   color: colors.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
                     onTap: _captchaLoading ? null : _refreshCaptcha,
@@ -200,33 +197,294 @@ class _PhysicalFitnessPageState extends State<PhysicalFitnessPage> {
           ),
           const SizedBox(height: 18),
           if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(_error!, style: TextStyle(color: colors.error)),
-            ),
+            _ErrorBanner(message: _error!, onRefresh: _refreshCaptcha),
+          if (_error != null) const SizedBox(height: 14),
           FilledButton.icon(
             onPressed: _loading ? null : _login,
             icon: _loading
                 ? const CampusLoadingMark(size: 18, color: Colors.white)
-                : const Icon(Icons.login_rounded),
-            label: Text(_loading ? '正在连接学校系统' : '查询成绩'),
+                : const Icon(Icons.arrow_forward_rounded),
+            label: Text(_loading ? '正在连接学校系统' : '进入成绩页'),
             style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(50),
+              minimumSize: const Size.fromHeight(52),
             ),
           ),
-          if (_result case final result?) ...[
-            const SizedBox(height: 28),
-            Text(result.title, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 12),
-            if (result.tables.isEmpty)
-              Text(
-                result.message.isEmpty
-                    ? '学校系统已响应，但没有返回可展示的成绩表格。'
-                    : result.message,
-                style: Theme.of(context).textTheme.bodyMedium,
-              )
-            else
-              ...result.tables.map((table) => _ResultTable(table: table)),
+          const SizedBox(height: 16),
+          Text(
+            '体测系统密码与学习通密码独立保存，只在本机安全存储。',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class PhysicalFitnessResultPage extends StatefulWidget {
+  const PhysicalFitnessResultPage({
+    super.key,
+    required this.service,
+    required this.initialResult,
+  });
+
+  final PhysicalFitnessService service;
+  final PhysicalFitnessResult initialResult;
+
+  @override
+  State<PhysicalFitnessResultPage> createState() =>
+      _PhysicalFitnessResultPageState();
+}
+
+class _PhysicalFitnessResultPageState extends State<PhysicalFitnessResultPage> {
+  late PhysicalFitnessResult _result = widget.initialResult;
+  String? _selectedYear;
+  String? _error;
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedYear = widget.initialResult.yearOptions.firstOrNull?.value;
+  }
+
+  Future<void> _changeYear(String value) async {
+    if (_loading || value == _selectedYear) return;
+    setState(() {
+      _selectedYear = value;
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final result = await widget.service.loadYear(value);
+      if (mounted) setState(() => _result = result);
+    } catch (error) {
+      if (mounted) setState(() => _error = _message(error));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  static String _message(Object error) =>
+      error.toString().replaceFirst('Exception: ', '');
+
+  @override
+  Widget build(BuildContext context) {
+    final year = _result.years.firstOrNull;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('体测成绩'),
+        actions: [
+          IconButton(
+            tooltip: '重新查询',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.login_rounded),
+          ),
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CampusLoadingMark(size: 42))
+          : RefreshIndicator(
+              onRefresh: () async {
+                if (_selectedYear != null) await _changeYear(_selectedYear!);
+              },
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 32),
+                children: [
+                  _ResultHeading(result: _result),
+                  if (_result.yearOptions.length > 1) ...[
+                    const SizedBox(height: 18),
+                    _YearPicker(
+                      options: _result.yearOptions,
+                      selected: _selectedYear,
+                      onChanged: _changeYear,
+                    ),
+                  ],
+                  if (_error != null) ...[
+                    const SizedBox(height: 14),
+                    _ErrorBanner(message: _error!),
+                  ],
+                  if (year == null) ...[
+                    const SizedBox(height: 34),
+                    _EmptyResult(message: _result.message),
+                  ] else ...[
+                    const SizedBox(height: 20),
+                    _ScoreHero(result: year),
+                    const SizedBox(height: 18),
+                    _ScoreSummary(result: year),
+                    const SizedBox(height: 26),
+                    Text(
+                      '项目明细',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    if (year.metrics.isEmpty)
+                      _EmptyResult(message: '学校没有返回项目明细')
+                    else
+                      ...year.metrics.map(
+                        (metric) => _MetricTile(metric: metric),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+    );
+  }
+}
+
+class _LoginHeader extends StatelessWidget {
+  const _LoginHeader({required this.colors});
+
+  final ColorScheme colors;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        '大学生体质健康测试',
+        style: Theme.of(
+          context,
+        ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+      ),
+      const SizedBox(height: 7),
+      Text(
+        '登录学校体测系统，查看本学年与历年成绩。',
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+      ),
+    ],
+  );
+}
+
+class _ResultHeading extends StatelessWidget {
+  const _ResultHeading({required this.result});
+
+  final PhysicalFitnessResult result;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '成绩概览',
+          style: Theme.of(
+            context,
+          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          result.years.length > 1
+              ? '已加载 ${result.years.length} 个学年，选择年份查看完整记录。'
+              : '成绩来自学校体测系统，可下拉刷新或重新查询。',
+          style: TextStyle(color: colors.onSurfaceVariant),
+        ),
+      ],
+    );
+  }
+}
+
+class _YearPicker extends StatelessWidget {
+  const _YearPicker({
+    required this.options,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final List<PhysicalFitnessYearOption> options;
+  final String? selected;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) => DropdownButtonFormField<String>(
+    initialValue: options.any((option) => option.value == selected)
+        ? selected
+        : options.first.value,
+    decoration: const InputDecoration(
+      labelText: '选择学年',
+      prefixIcon: Icon(Icons.history_rounded),
+    ),
+    items: options
+        .map(
+          (option) => DropdownMenuItem<String>(
+            value: option.value,
+            child: Text(option.label),
+          ),
+        )
+        .toList(),
+    onChanged: (value) {
+      if (value != null) onChanged(value);
+    },
+  );
+}
+
+class _ScoreHero extends StatelessWidget {
+  const _ScoreHero({required this.result});
+
+  final PhysicalFitnessYearResult result;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+      decoration: BoxDecoration(
+        color: colors.primary,
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  result.yearLabel,
+                  style: TextStyle(
+                    color: colors.onPrimary.withValues(alpha: .82),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '学年总分',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: colors.onPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            result.totalScore,
+            style: Theme.of(context).textTheme.displaySmall?.copyWith(
+              color: colors.onPrimary,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          if (result.level.isNotEmpty) ...[
+            const SizedBox(width: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+              decoration: BoxDecoration(
+                color: colors.onPrimary.withValues(alpha: .16),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                result.level,
+                style: TextStyle(
+                  color: colors.onPrimary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
           ],
         ],
       ),
@@ -234,135 +492,26 @@ class _PhysicalFitnessPageState extends State<PhysicalFitnessPage> {
   }
 }
 
-class _ResultTable extends StatelessWidget {
-  const _ResultTable({required this.table});
+class _ScoreSummary extends StatelessWidget {
+  const _ScoreSummary({required this.result});
 
-  final PhysicalFitnessTable table;
+  final PhysicalFitnessYearResult result;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    if (table.headers.any((header) => header.contains('体测项目'))) {
-      final metrics = table.rows
-          .map(_FitnessMetric.fromRow)
-          .whereType<_FitnessMetric>()
-          .toList();
-      final totals = metrics.where((item) => item.name == '成绩总分').toList();
-      final total = totals.isEmpty ? null : totals.first;
-      final items = metrics.where((item) => item.name != '成绩总分').toList();
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (total != null) _TotalScoreCard(total: total),
-          const SizedBox(height: 14),
-          for (final item in items) _MetricCard(item: item),
-          const SizedBox(height: 8),
-        ],
-      );
-    }
-
-    final labelRow = table.rows.firstWhere(
-      (row) => row.any((value) => value == '标准分'),
-      orElse: () => const [],
-    );
-    final valueIndex = table.rows.indexOf(labelRow) + 1;
-    final valueRow = valueIndex > 0 && valueIndex < table.rows.length
-        ? table.rows[valueIndex]
-        : const <String>[];
-    final year = table.headers.firstWhere(
-      (value) => value.contains('学年'),
-      orElse: () => '本学年',
-    );
-    return Container(
-      margin: const EdgeInsets.only(bottom: 18),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest.withValues(alpha: .45),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: colors.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(year, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              _SummaryValue(label: '标准分', value: _at(valueRow, 0)),
-              _SummaryValue(label: '附加分', value: _at(valueRow, 1)),
-              _SummaryValue(
-                label: '学年总分',
-                value: _at(valueRow, 2),
-                emphasized: true,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  static String _at(List<String> values, int index) =>
-      index < values.length && values[index].isNotEmpty ? values[index] : '--';
-}
-
-class _FitnessMetric {
-  const _FitnessMetric({
-    required this.name,
-    required this.value,
-    required this.unit,
-    required this.score,
-    required this.level,
-  });
-
-  final String name;
-  final String value;
-  final String unit;
-  final String score;
-  final String level;
-
-  static _FitnessMetric? fromRow(List<String> row) {
-    if (row.length < 3) return null;
-    final nameIndex = row.indexWhere((value) => value.isNotEmpty);
-    if (nameIndex < 0) return null;
-    final name = row[nameIndex];
-    if (name.isEmpty || name == '体测项目') return null;
-    if (name == '成绩总分') {
-      final numbers = row
-          .where((value) => double.tryParse(value) != null)
-          .toList();
-      final level = row.lastWhere(
-        (value) => value.isNotEmpty && double.tryParse(value) == null,
-        orElse: () => '',
-      );
-      return _FitnessMetric(
-        name: name,
-        value: '',
-        unit: '',
-        score: numbers.isEmpty ? '--' : numbers.last,
-        level: level,
-      );
-    }
-    return _FitnessMetric(
-      name: name,
-      value: row.length > nameIndex + 1 ? row[nameIndex + 1] : '--',
-      unit: row.length > nameIndex + 2 ? row[nameIndex + 2] : '',
-      score: row.length > nameIndex + 3 ? row[nameIndex + 3] : '--',
-      level: row.length > nameIndex + 5 ? row[nameIndex + 5] : '',
-    );
-  }
+  Widget build(BuildContext context) => Row(
+    children: [
+      _SummaryValue(label: '标准分', value: result.standardScore),
+      _SummaryValue(label: '附加分', value: result.bonusScore),
+      _SummaryValue(label: '项目数', value: '${result.metrics.length} 项'),
+    ],
+  );
 }
 
 class _SummaryValue extends StatelessWidget {
-  const _SummaryValue({
-    required this.label,
-    required this.value,
-    this.emphasized = false,
-  });
+  const _SummaryValue({required this.label, required this.value});
 
   final String label;
   final String value;
-  final bool emphasized;
 
   @override
   Widget build(BuildContext context) {
@@ -372,13 +521,12 @@ class _SummaryValue extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label, style: TextStyle(color: colors.onSurfaceVariant)),
-          const SizedBox(height: 5),
+          const SizedBox(height: 6),
           Text(
             value,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontWeight: emphasized ? FontWeight.w800 : FontWeight.w600,
-              color: emphasized ? colors.primary : colors.onSurface,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
           ),
         ],
       ),
@@ -386,61 +534,18 @@ class _SummaryValue extends StatelessWidget {
   }
 }
 
-class _TotalScoreCard extends StatelessWidget {
-  const _TotalScoreCard({required this.total});
+class _MetricTile extends StatelessWidget {
+  const _MetricTile({required this.metric});
 
-  final _FitnessMetric total;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: colors.primaryContainer,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.assessment_outlined, color: colors.onPrimaryContainer),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              '成绩总分',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: colors.onPrimaryContainer,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          Text(
-            total.score,
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-              color: colors.onPrimaryContainer,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          if (total.level.isNotEmpty) ...[
-            const SizedBox(width: 8),
-            Text(
-              total.level,
-              style: TextStyle(color: colors.onPrimaryContainer),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _MetricCard extends StatelessWidget {
-  const _MetricCard({required this.item});
-
-  final _FitnessMetric item;
+  final PhysicalFitnessMetric metric;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final measurement = [
+      metric.value,
+      metric.unit,
+    ].where((value) => value.isNotEmpty).join(' ');
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -455,15 +560,19 @@ class _MetricCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(item.name, style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 5),
                 Text(
-                  [
-                    item.value,
-                    item.unit,
-                  ].where((value) => value.isNotEmpty).join(' '),
-                  style: TextStyle(color: colors.onSurfaceVariant),
+                  metric.name,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
+                if (measurement.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    measurement,
+                    style: TextStyle(color: colors.onSurfaceVariant),
+                  ),
+                ],
               ],
             ),
           ),
@@ -471,15 +580,15 @@ class _MetricCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                item.score,
+                metric.score,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
                   color: colors.primary,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
-              if (item.level.isNotEmpty)
+              if (metric.level.isNotEmpty)
                 Text(
-                  item.level,
+                  metric.level,
                   style: TextStyle(color: colors.onSurfaceVariant),
                 ),
             ],
@@ -488,4 +597,63 @@ class _MetricCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ErrorBanner extends StatelessWidget {
+  const _ErrorBanner({required this.message, this.onRefresh});
+
+  final String message;
+  final VoidCallback? onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+      decoration: BoxDecoration(
+        color: colors.errorContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.info_outline_rounded, color: colors.onErrorContainer),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(color: colors.onErrorContainer),
+            ),
+          ),
+          if (onRefresh != null)
+            IconButton(
+              tooltip: '刷新',
+              onPressed: onRefresh,
+              icon: Icon(Icons.refresh_rounded, color: colors.onErrorContainer),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyResult extends StatelessWidget {
+  const _EmptyResult({this.message = '暂时没有成绩记录'});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 24),
+      child: Text(
+        message,
+        textAlign: TextAlign.center,
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+      ),
+    ),
+  );
+}
+
+extension<T> on List<T> {
+  T? get firstOrNull => isEmpty ? null : first;
 }

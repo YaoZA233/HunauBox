@@ -85,6 +85,7 @@ class TuitionPaymentService {
     await _ensureSession();
     final body = <String, dynamic>{
       'agencyNm': agency,
+      'openid': null,
       'username': _sm2(idCard.trim()),
       'xm': _sm2(name.trim()),
       'captchaId': captchaId,
@@ -284,7 +285,6 @@ class TuitionPaymentService {
       final c3 = SM3Digest().process(Uint8List.fromList([...x2, ...m, ...y2]));
       // sm-crypto mode=1 uses uncompressed C1 || C3 || C2.
       return [
-        4,
         ..._fixed(c1.$1, 32),
         ..._fixed(c1.$2, 32),
         ...c3,
