@@ -1,31 +1,31 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../models/electricity_model.dart';
+import '../providers/campus_api_provider.dart';
 import '../services/app_logger.dart';
-import '../services/campus_card_service.dart';
-import '../services/electricity_service.dart';
-import '../services/finance_cache_store.dart';
 import '../widgets/campus_card_payment_sheet.dart';
 import '../widgets/payment_result_sheet.dart';
 import '../widgets/campus_loading_mark.dart';
 
 enum _ElectricityPaymentMethod { campusCard, wechat, alipay }
 
-class ElectricityRechargePage extends StatefulWidget {
+class ElectricityRechargePage extends ConsumerStatefulWidget {
   const ElectricityRechargePage({super.key, this.roomSlot = 0, this.service})
     : assert(roomSlot >= 0 && roomSlot <= 1);
 
   final int roomSlot;
-  final ElectricityService? service;
+  final ElectricityGateway? service;
 
   @override
-  State<ElectricityRechargePage> createState() =>
+  ConsumerState<ElectricityRechargePage> createState() =>
       _ElectricityRechargePageState();
 }
 
-class _ElectricityRechargePageState extends State<ElectricityRechargePage> {
+class _ElectricityRechargePageState
+    extends ConsumerState<ElectricityRechargePage> {
   final _logger = AppLogger.instance;
   final TextEditingController _amountController = TextEditingController();
 
@@ -55,8 +55,8 @@ class _ElectricityRechargePageState extends State<ElectricityRechargePage> {
   _ElectricityPaymentMethod _paymentMethod =
       _ElectricityPaymentMethod.campusCard;
 
-  ElectricityService get _service =>
-      widget.service ?? ElectricityService.instance;
+  ElectricityGateway get _service =>
+      widget.service ?? ref.read(campusApiProvider).electricity;
 
   @override
   void initState() {
@@ -81,8 +81,8 @@ class _ElectricityRechargePageState extends State<ElectricityRechargePage> {
       final savedRoom = await service.getSavedRoom(slot: widget.roomSlot);
       if (!mounted || _isReturning) return;
       if (savedRoom != null && !editRoom) {
-        final snapshot = await FinanceCacheStore.read(
-          ElectricityService.balanceCacheKey(savedRoom),
+        final cachedBalance = await service.getSavedBalance(
+          slot: widget.roomSlot,
         );
         if (!mounted || _isReturning) return;
         setState(() {
@@ -99,10 +99,8 @@ class _ElectricityRechargePageState extends State<ElectricityRechargePage> {
             name: savedRoom.roomName,
             mertype: savedRoom.mertype,
           );
-          _balance = snapshot == null
-              ? null
-              : ElectricityBalanceInfo.fromJson(snapshot.data);
-          _balanceUpdatedAt = snapshot?.updatedAt;
+          _balance = cachedBalance;
+          _balanceUpdatedAt = null;
           _isLoading = false;
           _editingRoom = false;
         });
@@ -269,6 +267,7 @@ class _ElectricityRechargePageState extends State<ElectricityRechargePage> {
         roomId: room.id,
         mertype: room.mertype,
       );
+      await _service.saveSavedBalance(balance, slot: widget.roomSlot);
       if (mounted && requestId == _balanceRequestId) {
         setState(() {
           _balance = balance;
@@ -341,7 +340,6 @@ class _ElectricityRechargePageState extends State<ElectricityRechargePage> {
         roomName: _selectedRoom!.name,
         mertype: _selectedRoom!.mertype,
         amount: amount.toDouble(),
-        roomSlot: widget.roomSlot,
       );
 
       if (mounted) {
@@ -357,7 +355,10 @@ class _ElectricityRechargePageState extends State<ElectricityRechargePage> {
               amount: amountText,
             ),
           );
-          CampusCardService.instance.fetchRechargeInfo();
+          ref
+              .read(campusApiProvider)
+              .campusCard
+              .fetchRechargeInfo(forceRefresh: true);
           _loadBalance();
         } else {
           ScaffoldMessenger.of(
@@ -400,7 +401,10 @@ class _ElectricityRechargePageState extends State<ElectricityRechargePage> {
     setState(() => _isPaying = true);
     try {
       // 支付结果通过校园卡余额增长确认，因此必须以本次下单前的实时余额为基线。
-      cardInfo = await CampusCardService.instance.fetchRechargeInfo();
+      cardInfo = await ref
+          .read(campusApiProvider)
+          .campusCard
+          .fetchRechargeInfo(forceRefresh: true);
     } catch (e) {
       _logger.e('Failed to fetch card info for electricity recharge: $e');
       if (mounted) {
@@ -433,7 +437,6 @@ class _ElectricityRechargePageState extends State<ElectricityRechargePage> {
             roomName: room.name,
             mertype: room.mertype,
             amount: amount.toDouble(),
-            roomSlot: widget.roomSlot,
           );
           if (!success) throw Exception('电费充值失败');
         },
@@ -442,7 +445,10 @@ class _ElectricityRechargePageState extends State<ElectricityRechargePage> {
 
     if (!mounted) return;
     try {
-      await CampusCardService.instance.fetchRechargeInfo();
+      await ref
+          .read(campusApiProvider)
+          .campusCard
+          .fetchRechargeInfo(forceRefresh: true);
     } catch (e) {
       _logger.w('Failed to refresh card info after payment: $e');
     }

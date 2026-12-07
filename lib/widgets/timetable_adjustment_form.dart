@@ -1,10 +1,9 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 
-import '../models/course_model.dart';
 import '../models/timetable_adjustment.dart';
 import '../services/timetable_adjustment_service.dart';
 import '../utils/date_calculator.dart';
-import '../utils/week_parser.dart';
 
 enum AdjustmentMode {
   ai('AI 智能调课'),

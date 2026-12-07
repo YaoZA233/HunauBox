@@ -1,8 +1,8 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../models/score_model.dart';
 import '../services/score_cache_store.dart';
-import '../services/score_service.dart';
+import 'campus_api_provider.dart';
 
 class ScoreState {
   final bool isLoading;
@@ -50,16 +50,21 @@ class ScoreState {
 }
 
 class ScoreNotifier extends StateNotifier<ScoreState> {
-  ScoreNotifier({ScoreState? initialState, bool fetchOnCreate = true})
-    : super(initialState ?? ScoreState.initial()) {
+  ScoreNotifier(
+    this._ref, {
+    ScoreState? initialState,
+    bool fetchOnCreate = true,
+  }) : super(initialState ?? ScoreState.initial()) {
     if (fetchOnCreate) fetchInitialData();
   }
 
-  final _service = ScoreService.instance;
+  final Ref? _ref;
   final _cache = ScoreCacheStore();
   final Map<String, List<ScoreModel>> _scoresBySemester = {};
   String? _cacheOwner;
   int _requestId = 0;
+
+  ScoreGateway get _scoresGateway => _ref!.read(campusApiProvider).scores;
 
   Future<void> fetchInitialData() async {
     final requestId = ++_requestId;
@@ -94,15 +99,17 @@ class ScoreNotifier extends StateNotifier<ScoreState> {
         );
       }
 
-      final data = await _service.fetchScores();
+      final semesters = await _scoresGateway.fetchSemesterList();
       if (!mounted || requestId != _requestId) return;
-      final semesters = (data['semesters'] as List<SemesterModel>);
-      final scores = (data['scores'] as List<ScoreModel>);
 
       final SemesterModel? active = semesters.cast<SemesterModel?>().firstWhere(
             (s) => s?.isActive ?? false,
             orElse: () => semesters.isNotEmpty ? semesters.first : null,
           );
+      final scores = await _scoresGateway.fetchScores(
+        semester: active?.value ?? '',
+      );
+      if (!mounted || requestId != _requestId) return;
 
       _scoresBySemester[active?.value ?? ''] = scores;
       final now = DateTime.now();
@@ -149,9 +156,8 @@ class ScoreNotifier extends StateNotifier<ScoreState> {
         _scoresBySemester.clear();
         _cacheOwner = owner;
       }
-      final data = await _service.fetchScores(xn: semester.value, xq: semester.xq);
+      final scores = await _scoresGateway.fetchScores(semester: semester.value);
       if (!mounted || requestId != _requestId) return;
-      final scores = data['scores'] as List<ScoreModel>;
       _scoresBySemester[semester.value] = scores;
       final now = DateTime.now();
       await _cache.write(
@@ -179,5 +185,5 @@ class ScoreNotifier extends StateNotifier<ScoreState> {
 }
 
 final scoreProvider = StateNotifierProvider.autoDispose<ScoreNotifier, ScoreState>((ref) {
-  return ScoreNotifier();
+  return ScoreNotifier(ref);
 });

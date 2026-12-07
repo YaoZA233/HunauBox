@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../models/message_model.dart';
+import 'package:chilleast_core/chilleast_core.dart';
 import '../providers/notice_provider.dart';
 import '../widgets/campus_loading_mark.dart';
 import 'notice_detail_screen.dart';

@@ -1,10 +1,9 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 
-import '../models/course_model.dart';
 import '../models/timetable_adjustment.dart';
 import '../utils/course_color_utils.dart';
 import '../utils/date_calculator.dart';
-import '../utils/week_parser.dart';
 
 class SemesterCoursesPage extends StatefulWidget {
   const SemesterCoursesPage({

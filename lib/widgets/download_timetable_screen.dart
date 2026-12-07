@@ -1,7 +1,9 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../models/course_model.dart';
-import '../services/timetable_service.dart';
+import '../providers/campus_api_provider.dart';
+import '../services/timetable_storage.dart';
 import 'campus_progress_bar.dart';
 
 class TimetableImportResult {
@@ -19,16 +21,16 @@ class TimetableImportResult {
 /// 当前学期课表自动同步页。
 ///
 /// 页面打开后立即从移动教务拉取，无需选择学期或填写开学日期。
-class DownloadTimetableScreen extends StatefulWidget {
+class DownloadTimetableScreen extends ConsumerStatefulWidget {
   const DownloadTimetableScreen({super.key});
 
   @override
-  State<DownloadTimetableScreen> createState() =>
+  ConsumerState<DownloadTimetableScreen> createState() =>
       _DownloadTimetableScreenState();
 }
 
-class _DownloadTimetableScreenState extends State<DownloadTimetableScreen> {
-  final _timetableService = TimetableService();
+class _DownloadTimetableScreenState
+    extends ConsumerState<DownloadTimetableScreen> {
 
   bool _isLoading = true;
   String _status = '正在准备同步…';
@@ -134,17 +136,22 @@ class _DownloadTimetableScreenState extends State<DownloadTimetableScreen> {
     });
 
     try {
-      final result = await _timetableService.downloadAndSaveTimetable(
+      final api = ref.read(campusApiProvider);
+      final result = await api.timetable.fetchSemesterTimetable(
         onProgress: (progress) {
           if (mounted) setState(() => _status = progress);
         },
       );
+      if (mounted) setState(() => _status = '正在保存课表…');
+      final storage = TimetableStorage();
+      await storage.saveSyncedTimetable(result);
+      final meta = await storage.readMetadata();
       if (!mounted) return;
       Navigator.of(context).pop(
         TimetableImportResult(
           courses: result.courses,
-          firstWeekMonday: result.firstWeekMonday,
-          semester: result.semester,
+          firstWeekMonday: result.firstWeekMonday!,
+          semester: meta?['semester']?.toString() ?? '',
         ),
       );
     } catch (e) {

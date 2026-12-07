@@ -1,14 +1,13 @@
 import 'dart:io';
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 import '../widgets/campus_loading_mark.dart';
 import '../widgets/campus_progress_bar.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models/leave_application.dart';
-import '../models/leave_models.dart';
-import '../services/leave_service.dart';
 
 class LeaveApplyPage extends StatefulWidget {
-  final LeaveService service;
+  final LeaveGateway service;
   const LeaveApplyPage({super.key, required this.service});
   @override
   State<LeaveApplyPage> createState() => _LeaveApplyPageState();
@@ -73,14 +72,21 @@ class _LeaveApplyPageState extends State<LeaveApplyPage> {
       ]);
       if (!mounted) return;
       final types = results[0] as List<LeaveDictItem>;
-      if (types.isEmpty) throw const LeaveException('学校未返回请假类型，请重试');
+      if (types.isEmpty) {
+        throw const CampusException(
+          '学校未返回请假类型，请重试',
+          code: 'empty_types',
+        );
+      }
       setState(() {
         _types = types;
         _regions = results[1] as List<RegionNode>;
         _type = types.first;
       });
     } catch (e) {
-      if (mounted) setState(() => _loadError = '$e');
+      if (mounted) {
+        setState(() => _loadError = e is CampusException ? e.message : '$e');
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -148,7 +154,10 @@ class _LeaveApplyPageState extends State<LeaveApplyPage> {
       );
       if (!mounted || version != _calculationVersion) return;
       if (result.days < 0 || result.hours < 0 || result.hours > 23) {
-        throw const LeaveException('学校返回的请假时长异常');
+        throw const CampusException(
+          '学校返回的请假时长异常',
+          code: 'invalid_duration',
+        );
       }
       setState(() => _duration = result);
     } catch (e) {
@@ -208,9 +217,13 @@ class _LeaveApplyPageState extends State<LeaveApplyPage> {
     }
     setState(() => _busy = true);
     try {
+      final attachment = _attachment;
       await widget.service.submit(
         fields: application.toFields(),
-        attachmentPath: _attachment?.path,
+        attachmentBytes: attachment == null
+            ? null
+            : await attachment.readAsBytes(),
+        attachmentFilename: attachment?.name,
       );
       if (!mounted) return;
       _message('请假申请已提交');
@@ -347,7 +360,7 @@ class _LeaveApplyPageState extends State<LeaveApplyPage> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 16),
                       child: Text(
-                        '请假时长：${_duration!.label.isEmpty ? '不足1小时' : _duration!.label}',
+                        '请假时长：${(_duration!.days == 0 && _duration!.hours == 0) ? '不足1小时' : '${_duration!.days > 0 ? '${_duration!.days}天' : ''}${_duration!.hours > 0 ? '${_duration!.hours}小时' : ''}'}',
                       ),
                     ),
                   if (_durationError != null)

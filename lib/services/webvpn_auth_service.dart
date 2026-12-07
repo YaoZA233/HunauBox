@@ -10,15 +10,18 @@ import 'app_logger.dart';
 import 'secure_storage_helper.dart';
 
 class WebVpnAuthService {
+  WebVpnAuthService({required AppCookieManager cookies}) : _cookies = cookies;
+
+  final AppCookieManager _cookies;
   final _logger = AppLogger.instance;
 
   Future<bool> ensureSession() async {
     try {
-      await AppCookieManager().initialize();
-      await AppCookieManager().syncMultiDomainCookiesToWebView(
+      await _cookies.initialize();
+      await _cookies.syncMultiDomainCookiesToWebView(
         AppConstants.webvpnBaseUrl,
       );
-      await AppCookieManager().syncMultiDomainCookiesToWebView(
+      await _cookies.syncMultiDomainCookiesToWebView(
         AppConstants.ssoBaseUrl,
       );
 
@@ -116,7 +119,7 @@ class WebVpnAuthService {
         onLoadStop: (controller, url) async {
           if (completed) return;
           final urlString = url?.toString() ?? '';
-          await AppCookieManager().syncMultiDomainCookiesFromWebView(urlString);
+          await _cookies.syncMultiDomainCookiesFromWebView(urlString);
 
           if (await _hasWebVpnSession() &&
               (_isAuthenticatedWebVpnUrl(urlString) || loginInjected) &&
@@ -137,7 +140,7 @@ class WebVpnAuthService {
           onTimeout: () => false,
         );
       } finally {
-        await AppCookieManager().syncMultiDomainCookiesFromWebView(
+        await _cookies.syncMultiDomainCookiesFromWebView(
           AppConstants.webvpnBaseUrl,
         );
         webView.dispose();
@@ -157,7 +160,7 @@ class WebVpnAuthService {
       return true;
     }
 
-    final dioCookies = await AppCookieManager().dioCookieJar.loadForRequest(
+    final dioCookies = await _cookies.dioCookieJar.loadForRequest(
       Uri.parse(AppConstants.webvpnBaseUrl),
     );
     return _containsWebVpnSessionCookie(

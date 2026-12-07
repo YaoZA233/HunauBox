@@ -1,13 +1,12 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import '../models/exam_schedule_model.dart';
 import '../services/app_cookie_manager.dart';
 import '../services/app_logger.dart';
-import '../services/exam_service.dart';
 import '../services/exam_storage.dart';
 import '../services/course_notification_service.dart';
+import 'campus_api_provider.dart';
 
-final examServiceProvider = Provider((ref) => ExamService());
 final examStorageProvider = Provider((ref) => ExamStorage());
 
 /// 考试日程全量列表提供者
@@ -90,20 +89,24 @@ class ExamNotifier extends StateNotifier<AsyncValue<List<ExamScheduleModel>>> {
   Future<void> _silentRefresh() async {
     try {
       try {
-        await AppCookieManager().syncMultiDomainCookiesFromWebView(null, [
-          'https://passport2.chaoxing.com',
-          'https://mooc1-api.chaoxing.com',
-          'https://mooc1.chaoxing.com',
-        ]);
+        await _ref
+            .read(appCookieManagerProvider)
+            .syncMultiDomainCookiesFromWebView(null, [
+              'https://passport2.chaoxing.com',
+              'https://mooc1-api.chaoxing.com',
+              'https://mooc1.chaoxing.com',
+            ]);
       } catch (_) {}
 
       final storage = _ref.read(examStorageProvider);
-      final scraped = await _ref.read(examServiceProvider).fetchExams();
+      final scraped = await _ref.read(campusApiProvider).exams.fetchExams();
 
       final manual = await _collectManualUnion();
       // 强行同步超星云端数据，仅保留用户手动创建的考试，旧的超星缓存不合入
       final merged = [...manual, ...scraped];
-      merged.sort((a, b) => a.time.compareTo(b.time));
+      merged.sort(
+        (a, b) => (a.time ?? DateTime(9999)).compareTo(b.time ?? DateTime(9999)),
+      );
 
       await storage.saveExamList(merged);
       state = AsyncValue.data(merged);
@@ -124,19 +127,23 @@ class ExamNotifier extends StateNotifier<AsyncValue<List<ExamScheduleModel>>> {
         state,
       );
       try {
-        await AppCookieManager().syncMultiDomainCookiesFromWebView(null, [
-          'https://passport2.chaoxing.com',
-          'https://mooc1-api.chaoxing.com',
-          'https://mooc1.chaoxing.com',
-        ]);
+        await _ref
+            .read(appCookieManagerProvider)
+            .syncMultiDomainCookiesFromWebView(null, [
+              'https://passport2.chaoxing.com',
+              'https://mooc1-api.chaoxing.com',
+              'https://mooc1.chaoxing.com',
+            ]);
       } catch (_) {}
 
       final storage = _ref.read(examStorageProvider);
-      final scraped = await _ref.read(examServiceProvider).fetchExams();
+      final scraped = await _ref.read(campusApiProvider).exams.fetchExams();
 
       final manual = await _collectManualUnion();
       final merged = [...manual, ...scraped];
-      merged.sort((a, b) => a.time.compareTo(b.time));
+      merged.sort(
+        (a, b) => (a.time ?? DateTime(9999)).compareTo(b.time ?? DateTime(9999)),
+      );
 
       await storage.saveExamList(merged);
       state = AsyncValue.data(merged);
@@ -183,7 +190,9 @@ class ExamNotifier extends StateNotifier<AsyncValue<List<ExamScheduleModel>>> {
     final updated = [...current, newItem]
         .where((e) => ExamStorage.isUpcomingOrToday(e))
         .toList();
-    updated.sort((a, b) => a.time.compareTo(b.time));
+    updated.sort(
+      (a, b) => (a.time ?? DateTime(9999)).compareTo(b.time ?? DateTime(9999)),
+    );
 
     await _ref.read(examStorageProvider).saveExamList(updated);
     state = AsyncValue.data(updated);

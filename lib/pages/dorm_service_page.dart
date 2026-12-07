@@ -1,20 +1,21 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/app_constants.dart';
-import '../services/dorm_service.dart';
+import '../providers/campus_api_provider.dart';
 import '../widgets/campus_loading_mark.dart';
 import 'webview_detail_page.dart';
 
-class DormServicePage extends StatefulWidget {
+class DormServicePage extends ConsumerStatefulWidget {
   const DormServicePage({super.key});
 
   @override
-  State<DormServicePage> createState() => _DormServicePageState();
+  ConsumerState<DormServicePage> createState() => _DormServicePageState();
 }
 
-class _DormServicePageState extends State<DormServicePage> {
-  final DormService _service = DormService();
-  late Future<DormInfo> _future;
+class _DormServicePageState extends ConsumerState<DormServicePage> {
+  late Future<DormitoryInfo> _future;
 
   @override
   void initState() {
@@ -22,13 +23,17 @@ class _DormServicePageState extends State<DormServicePage> {
     _future = _loadInitialInfo();
   }
 
-  Future<DormInfo> _loadInitialInfo() async {
-    final cachedInfo = await _service.loadCachedDormInfo();
-    return cachedInfo ?? _service.fetchDormInfo();
+  Future<DormitoryInfo> _loadInitialInfo() async {
+    final gateway = ref.read(campusApiProvider).dormitory;
+    final cachedInfo = await gateway.getCachedDormitoryInfo();
+    return cachedInfo ?? gateway.fetchDormitoryInfo();
   }
 
   Future<void> _refresh() async {
-    final nextFuture = _service.fetchDormInfo();
+    final nextFuture = ref
+        .read(campusApiProvider)
+        .dormitory
+        .fetchDormitoryInfo(forceRefresh: true);
     setState(() {
       _future = nextFuture;
     });
@@ -64,7 +69,7 @@ class _DormServicePageState extends State<DormServicePage> {
           ),
         ],
       ),
-      body: FutureBuilder<DormInfo>(
+      body: FutureBuilder<DormitoryInfo>(
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
@@ -85,22 +90,30 @@ class _DormServicePageState extends State<DormServicePage> {
                 _InfoTile(
                   icon: Icons.apartment_outlined,
                   title: '宿舍楼',
-                  value: snapshot.data!.dormBuilding,
+                  value: snapshot.data!.building?.isNotEmpty == true
+                      ? snapshot.data!.building!
+                      : '暂无',
                 ),
                 _InfoTile(
                   icon: Icons.layers_outlined,
                   title: '楼层',
-                  value: snapshot.data!.floor,
+                  value: snapshot.data!.floor?.isNotEmpty == true
+                      ? snapshot.data!.floor!
+                      : '暂无',
                 ),
                 _InfoTile(
                   icon: Icons.meeting_room_outlined,
                   title: '房间',
-                  value: snapshot.data!.room,
+                  value: snapshot.data!.room?.isNotEmpty == true
+                      ? snapshot.data!.room!
+                      : '暂无',
                 ),
                 _InfoTile(
                   icon: Icons.bed_outlined,
                   title: '床号',
-                  value: snapshot.data!.bed,
+                  value: snapshot.data!.bed?.isNotEmpty == true
+                      ? snapshot.data!.bed!
+                      : '暂无',
                 ),
                 const SizedBox(height: 16),
                 OutlinedButton.icon(
@@ -116,9 +129,10 @@ class _DormServicePageState extends State<DormServicePage> {
     );
   }
 
-  Widget _buildHeader(DormInfo info) {
-    final fetchedAt =
-        '${info.fetchedAt.hour.toString().padLeft(2, '0')}:${info.fetchedAt.minute.toString().padLeft(2, '0')}';
+  Widget _buildHeader(DormitoryInfo info) {
+    final subtitle = info.termName?.isNotEmpty == true
+        ? info.termName!
+        : (info.isAssigned ? '已分配床位' : '暂未查询到床位');
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -150,7 +164,7 @@ class _DormServicePageState extends State<DormServicePage> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '缓存时间 $fetchedAt',
+                  subtitle,
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),

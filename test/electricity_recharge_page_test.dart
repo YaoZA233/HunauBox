@@ -1,13 +1,15 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:smart_hunan_agri/models/electricity_model.dart';
+
 import 'package:smart_hunan_agri/pages/electricity_recharge_page.dart';
-import 'package:smart_hunan_agri/services/electricity_service.dart';
+import 'package:smart_hunan_agri/providers/campus_api_provider.dart';
 
 const _originalRoom = SavedElectricityRoom(
   areaName: '芷兰',
@@ -24,7 +26,23 @@ const _secondRoom = SavedElectricityRoom(
   mertype: 'yk',
 );
 
-class RoomSelectionService implements ElectricityService {
+class _NoopElectricityDelegate extends ElectricitySessionDelegate {
+  @override
+  String? get openid => null;
+
+  @override
+  Future<String?> ensureAuthenticated({bool force = false}) async => null;
+}
+
+class RoomSelectionService implements ElectricityGateway {
+  RoomSelectionService()
+    : _store = ElectricityGatewayImpl(
+        dio: Dio(),
+        sessionDelegate: _NoopElectricityDelegate(),
+        keyValueStore: SharedPreferencesKeyValueStore(),
+      );
+
+  final ElectricityGatewayImpl _store;
   int areaCalls = 0;
   bool failBalance = false;
   Future<List<ElectricityRoom>>? delayedRooms;
@@ -32,13 +50,23 @@ class RoomSelectionService implements ElectricityService {
 
   @override
   Future<SavedElectricityRoom?> getSavedRoom({int slot = 0}) =>
-      ElectricityService.instance.getSavedRoom(slot: slot);
+      _store.getSavedRoom(slot: slot);
 
   @override
   Future<void> saveSavedRoom(SavedElectricityRoom room, {int slot = 0}) async {
     if (pendingSave != null) await pendingSave!.future;
-    await ElectricityService.instance.saveSavedRoom(room, slot: slot);
+    await _store.saveSavedRoom(room, slot: slot);
   }
+
+  @override
+  Future<ElectricityBalance?> getSavedBalance({int slot = 0}) =>
+      _store.getSavedBalance(slot: slot);
+
+  @override
+  Future<void> saveSavedBalance(
+    ElectricityBalance info, {
+    int slot = 0,
+  }) => _store.saveSavedBalance(info, slot: slot);
 
   @override
   Future<List<ElectricityArea>> getAreas() async {
@@ -68,6 +96,7 @@ class RoomSelectionService implements ElectricityService {
     required String buildingName,
     required String roomId,
     required String mertype,
+    int? slot,
   }) async {
     if (failBalance) throw Exception('服务暂不可用');
     return ElectricityBalanceInfo(balance: roomId == '202' ? '28.00' : '10.00');
@@ -114,8 +143,8 @@ void main() {
   });
 
   testWidgets('第二槽位恢复自己的房间，切换房间不改动第一槽位', (tester) async {
-    await ElectricityService.instance.saveSavedRoom(_secondRoom, slot: 1);
     final service = RoomSelectionService();
+    await service.saveSavedRoom(_secondRoom, slot: 1);
     await openRoomPage(tester, service);
     await tester.pumpAndSettle();
     expect(find.text('28.00 元'), findsOneWidget);
@@ -131,7 +160,7 @@ void main() {
     await tester.tap(find.text('101室').last);
     await tester.pumpAndSettle();
     expect(
-      (await ElectricityService.instance.getSavedRoom(slot: 1))?.roomId,
+      (await service.getSavedRoom(slot: 1))?.roomId,
       '101',
     );
     final prefs = await SharedPreferences.getInstance();
@@ -143,12 +172,12 @@ void main() {
   });
 
   testWidgets('刷新失败仍保留同一宿舍的余额并提示缓存状态', (tester) async {
-    await ElectricityService.instance.saveSavedRoom(_secondRoom, slot: 1);
     final service = RoomSelectionService();
+    await service.saveSavedRoom(_secondRoom, slot: 1);
     await openRoomPage(tester, service);
     await tester.pumpAndSettle();
     service.failBalance = true;
-    await tester.tap(find.byTooltip('刷新余额'));
+    await tester.tap(find.byTooltip('刷新电费余额'));
     await tester.pumpAndSettle();
     expect(find.text('28.00 元'), findsOneWidget);
     expect(find.text('更新失败，显示上次余额'), findsOneWidget);
@@ -165,7 +194,7 @@ void main() {
       rooms.complete(RoomSelectionService.availableRooms);
       await tester.pumpAndSettle();
       expect(find.text('概览'), findsOneWidget);
-      expect(await ElectricityService.instance.getSavedRoom(slot: 1), isNull);
+      expect(await service.getSavedRoom(slot: 1), isNull);
       expect(tester.takeException(), isNull);
     });
   }
@@ -177,12 +206,12 @@ void main() {
     await navigator.currentState!.maybePop();
     await tester.pump();
     expect(find.byType(ElectricityRechargePage), findsOneWidget);
-    expect(await ElectricityService.instance.getSavedRoom(slot: 1), isNull);
+    expect(await service.getSavedRoom(slot: 1), isNull);
     save.complete();
     await tester.pumpAndSettle();
     expect(find.byType(ElectricityRechargePage), findsNothing);
     expect(
-      (await ElectricityService.instance.getSavedRoom(slot: 1))?.roomId,
+      (await service.getSavedRoom(slot: 1))?.roomId,
       '101',
     );
     expect(tester.takeException(), isNull);

@@ -1,3 +1,4 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
@@ -5,12 +6,11 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../models/course_model.dart';
 import '../models/timetable_adjustment.dart';
 import '../models/quick_action_item.dart';
 import '../providers/homework_provider.dart';
 import '../providers/notice_provider.dart';
-import '../services/auth_service.dart';
+import '../providers/campus_api_provider.dart';
 import '../services/auth_guard.dart';
 import '../services/course_schedule_service.dart';
 import '../services/secure_storage_helper.dart';
@@ -18,7 +18,7 @@ import '../services/quick_action_store.dart';
 import '../services/timetable_storage.dart';
 import '../utils/date_calculator.dart';
 import '../utils/ics_parser.dart';
-import '../utils/week_parser.dart';
+
 import '../widgets/login_bottom_sheet.dart';
 import '../widgets/app_motion.dart';
 import '../widgets/app_ui_kit.dart';
@@ -67,7 +67,7 @@ class _HomePageState extends ConsumerState<HomePage>
   bool get wantKeepAlive => true;
 
   final _quickActionStore = QuickActionStore.instance;
-  final _authService = AuthService();
+
   bool _isLoggedIn = false;
   bool _isLoading = false;
   bool _showLoginSuccessBadge = false;
@@ -152,13 +152,19 @@ class _HomePageState extends ConsumerState<HomePage>
   Future<void> _syncSavedLoginState() async {
     if (_isLoggedIn || !await AuthGuard.hasSavedCredentials()) return;
 
-    final userInfo = await _authService.fetchFullUserInfo();
+    final session = ref.read(campusSessionManagerProvider);
+    var identity = session.identity;
+    if (identity == null) {
+      try {
+        identity = (await session.ensureAuthenticated()).identity;
+      } catch (_) {}
+    }
     if (!mounted) return;
 
     setState(() {
       _isLoggedIn = true;
-      _realName = userInfo['realName'];
-      _avatarUrl = userInfo['avatarUrl'];
+      _realName = identity?.realName;
+      _avatarUrl = null;
     });
   }
 
@@ -272,15 +278,15 @@ class _HomePageState extends ConsumerState<HomePage>
     });
 
     try {
-      await _authService.login(username, password, context);
-      final userInfo = await _authService.fetchFullUserInfo();
+      final session = ref.read(campusSessionManagerProvider);
+      final result = await session.loginWithCredentials(username, password);
 
       if (!mounted) return;
 
       setState(() {
         _isLoggedIn = true;
-        _realName = userInfo['realName'];
-        _avatarUrl = userInfo['avatarUrl'];
+        _realName = result.identity?.realName;
+        _avatarUrl = null;
       });
 
       _playLoginSuccessAnimation();

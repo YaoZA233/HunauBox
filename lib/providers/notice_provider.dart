@@ -1,14 +1,14 @@
 import 'dart:convert';
 
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../models/message_model.dart';
 import '../services/chaoxing_cache_store.dart';
-import '../services/notice_service.dart';
 import '../services/app_logger.dart';
 import '../services/course_notification_service.dart';
 import '../services/unified_capsule_service.dart';
+import 'campus_api_provider.dart';
 
 class NoticeState {
   final List<MessageModel> messages;
@@ -47,16 +47,18 @@ class NoticeState {
 }
 
 class NoticeNotifier extends StateNotifier<NoticeState> {
-  final NoticeService _service = NoticeService();
+  final Ref _ref;
   final _logger = AppLogger.instance;
   final _cache = ChaoxingCacheStore();
   Set<String> _readOverrides = {};
   String? _readOwner;
 
-  NoticeNotifier() : super(NoticeState()) {
+  NoticeNotifier(this._ref) : super(NoticeState()) {
     // 可以在初始化时自动拉取
     refresh();
   }
+
+  NoticeGateway get _notices => _ref.read(campusApiProvider).notices;
 
   Future<void> refresh() async {
     if (state.isLoading) return;
@@ -82,7 +84,23 @@ class NoticeNotifier extends StateNotifier<NoticeState> {
         _readOwner = null;
         _readOverrides = {};
       }
-      final result = await _service.fetchAllMessageList();
+      final allMessages = <MessageModel>[];
+      String? lastValue;
+      var hasMore = true;
+      var page = 0;
+      while (hasMore && page < 20) {
+        final batch = await _notices.fetchMessageList(lastValue: lastValue);
+        allMessages.addAll(batch.messages);
+        hasMore = batch.hasMore;
+        lastValue = batch.nextLastValue;
+        page++;
+        if (batch.messages.isEmpty || lastValue == null) break;
+      }
+      final result = NoticeResult(
+        messages: allMessages,
+        hasMore: hasMore,
+        nextLastValue: lastValue,
+      );
       final messages = result.messages.map(_applyReadOverride).toList();
       state = state.copyWith(
         messages: messages,
@@ -123,7 +141,7 @@ class NoticeNotifier extends StateNotifier<NoticeState> {
     state = state.copyWith(isLoadingMore: true);
 
     try {
-      final result = await _service.fetchMessageList(
+      final result = await _notices.fetchMessageList(
         lastValue: state.nextLastValue,
       );
       state = state.copyWith(
@@ -156,7 +174,7 @@ class NoticeNotifier extends StateNotifier<NoticeState> {
     state = state.copyWith(
       messages: state.messages.map((m) {
         if (m.idCode == idCode || m.uuid == idCode) {
-          return m.copyWith(isRead: true, hasRedDot: false);
+          return _markMessageRead(m);
         }
         return m;
       }).toList(),
@@ -167,10 +185,23 @@ class NoticeNotifier extends StateNotifier<NoticeState> {
   MessageModel _applyReadOverride(MessageModel message) {
     if (_readOverrides.contains(message.idCode) ||
         _readOverrides.contains(message.uuid)) {
-      return message.copyWith(isRead: true, hasRedDot: false);
+      return _markMessageRead(message);
     }
     return message;
   }
+
+  MessageModel _markMessageRead(MessageModel m) => MessageModel(
+    idCode: m.idCode,
+    title: m.title,
+    content: m.content,
+    createrName: m.createrName,
+    sendTime: m.sendTime,
+    isRead: true,
+    hasRedDot: false,
+    countAll: m.countAll,
+    countRead: m.countRead,
+    uuid: m.uuid,
+  );
 
   Future<void> _persistReadOverrides() async {
     final owner = _readOwner ?? await _cache.account();
@@ -193,5 +224,5 @@ class NoticeNotifier extends StateNotifier<NoticeState> {
 final noticeProvider = StateNotifierProvider<NoticeNotifier, NoticeState>((
   ref,
 ) {
-  return NoticeNotifier();
+  return NoticeNotifier(ref);
 });

@@ -1,23 +1,18 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:cookie_jar/cookie_jar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:smart_hunan_agri/models/campus_card_bill.dart';
-import 'package:smart_hunan_agri/models/electricity_model.dart';
-import 'package:smart_hunan_agri/models/exam_schedule_model.dart';
-import 'package:smart_hunan_agri/models/homework_model.dart';
+
 import 'package:smart_hunan_agri/pages/balance_overview_page.dart';
 import 'package:smart_hunan_agri/pages/electricity_recharge_page.dart';
+import 'package:smart_hunan_agri/providers/campus_api_provider.dart';
 import 'package:smart_hunan_agri/providers/homework_provider.dart';
 import 'package:smart_hunan_agri/providers/notice_provider.dart';
-import 'package:smart_hunan_agri/services/app_cookie_manager.dart';
-import 'package:smart_hunan_agri/services/campus_card_service.dart';
-import 'package:smart_hunan_agri/services/electricity_service.dart';
 import 'package:smart_hunan_agri/services/homework_storage.dart';
 import 'package:smart_hunan_agri/services/chaoxing_cache_store.dart';
 
@@ -39,8 +34,11 @@ const room2 = SavedElectricityRoom(
 Future<CampusCardInfo> loadCard() async =>
     CampusCardInfo(name: '测试用户', idserial: 'card1', balance: '100.00');
 
-Future<List<CampusCardBill>> noRecentBills(CampusCardBillQuery query) async =>
-    const [];
+Future<List<TransactionRecord>> noRecentBills({
+  required String beginDate,
+  required String endDate,
+  required String tradeType,
+}) async => const [];
 
 Future<List<ExamScheduleModel>> noExams() async => const [];
 
@@ -89,6 +87,8 @@ Future<void> longPressDragOntoCard(
 }
 
 class QuietNoticeNotifier extends NoticeNotifier {
+  QuietNoticeNotifier(super.ref);
+
   @override
   Future<void> refresh() async {}
 }
@@ -110,7 +110,7 @@ Widget overviewApp({
 }) {
   return ProviderScope(
     overrides: [
-      noticeProvider.overrideWith((ref) => QuietNoticeNotifier()),
+      noticeProvider.overrideWith((ref) => QuietNoticeNotifier(ref)),
       homeworkStorageProvider.overrideWith(
         (ref) => MemoryHomeworkStorage(homework),
       ),
@@ -138,10 +138,6 @@ Widget overviewApp({
 }
 
 void main() {
-  setUpAll(() {
-    AppCookieManager().dioCookieJar = CookieJar();
-  });
-
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
@@ -488,7 +484,9 @@ void main() {
       find.byType(ElectricityRechargePage),
     );
     expect(page.roomSlot, 1);
-    await ElectricityService.instance.saveSavedRoom(room2, slot: 1);
+    await ProviderScope.containerOf(
+      tester.element(find.byType(ElectricityRechargePage)),
+    ).read(campusApiProvider).electricity.saveSavedRoom(room2, slot: 1);
     final context = tester.element(find.byType(ElectricityRechargePage));
     Navigator.of(context).pop();
     await tester.pumpAndSettle();
@@ -534,7 +532,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.byType(ElectricityRechargePage), findsOneWidget);
-    await ElectricityService.instance.saveSavedRoom(room2, slot: 1);
+    await ProviderScope.containerOf(
+      tester.element(find.byType(ElectricityRechargePage)),
+    ).read(campusApiProvider).electricity.saveSavedRoom(room2, slot: 1);
     Navigator.of(tester.element(find.byType(ElectricityRechargePage))).pop();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
@@ -592,8 +592,12 @@ void main() {
             loadCardInfo: loadCard,
             loadElectricityBalance: (room) async =>
                 ElectricityBalanceInfo(balance: '1234.56'),
-            loadRecentBills: (query) async => const [
-              CampusCardBill(
+            loadRecentBills: ({
+              required String beginDate,
+              required String endDate,
+              required String tradeType,
+            }) async => const [
+              TransactionRecord(
                 merchantName: '第一食堂超长商户名称用于测试溢出情况',
                 amount: '1234.56',
                 time: '2026-10-25 12:30',
@@ -658,23 +662,27 @@ void main() {
   });
 
   testWidgets('校园卡最近消费随概览自动查询并显示首笔', (tester) async {
-    CampusCardBillQuery? captured;
+    String? capturedType;
     await tester.pumpWidget(
       overviewApp(
         page: BalanceOverviewPage(
           loadCardInfo: loadCard,
           loadElectricityBalance: (room) async =>
               ElectricityBalanceInfo(balance: '1.00'),
-          loadRecentBills: (query) async {
-            captured = query;
+          loadRecentBills: ({
+            required String beginDate,
+            required String endDate,
+            required String tradeType,
+          }) async {
+            capturedType = tradeType;
             return const [
-              CampusCardBill(
+              TransactionRecord(
                 merchantName: '第一食堂',
                 amount: '12.50',
                 time: '2026-10-25 12:30',
                 tradeType: '1',
               ),
-              CampusCardBill(
+              TransactionRecord(
                 merchantName: '校园超市',
                 amount: '8.00',
                 time: '2026-10-24 09:00',
@@ -688,8 +696,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.ensureVisible(overviewCard('recent_bill'));
-    expect(captured, isNotNull);
-    expect(captured!.type, CampusCardTradeType.consume);
+    expect(capturedType, TransactionType.consume.value);
     expect(
       find.descendant(
         of: overviewCard('recent_bill'),
@@ -714,7 +721,11 @@ void main() {
           loadCardInfo: loadCard,
           loadElectricityBalance: (room) async =>
               ElectricityBalanceInfo(balance: '1.00'),
-          loadRecentBills: (query) async => const [],
+          loadRecentBills: ({
+            required String beginDate,
+            required String endDate,
+            required String tradeType,
+          }) async => const [],
           loadExams: noExams,
         ),
       ),
@@ -737,7 +748,11 @@ void main() {
           loadCardInfo: loadCard,
           loadElectricityBalance: (room) async =>
               ElectricityBalanceInfo(balance: '1.00'),
-          loadRecentBills: (query) async => throw Exception('网络错误'),
+          loadRecentBills: ({
+            required String beginDate,
+            required String endDate,
+            required String tradeType,
+          }) async => throw Exception('网络错误'),
           loadExams: noExams,
         ),
       ),
@@ -1103,8 +1118,12 @@ void main() {
           loadCardInfo: loadCard,
           loadElectricityBalance: (room) async =>
               ElectricityBalanceInfo(balance: '1234.56'),
-          loadRecentBills: (query) async => const [
-            CampusCardBill(
+          loadRecentBills: ({
+            required String beginDate,
+            required String endDate,
+            required String tradeType,
+          }) async => const [
+            TransactionRecord(
               merchantName: '第一食堂超长商户名称用于测试溢出情况',
               amount: '1234.56',
               time: '2026-10-25 12:30',

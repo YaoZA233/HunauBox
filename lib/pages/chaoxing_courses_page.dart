@@ -79,7 +79,7 @@ class _ChaoxingCoursesPageState extends ConsumerState<ChaoxingCoursesPage> {
       ),
     );
     if (!mounted) return;
-    await AppCookieManager().syncMultiDomainCookiesFromWebView(null, [
+    await ref.read(appCookieManagerProvider).syncMultiDomainCookiesFromWebView(null, [
       'https://passport2.chaoxing.com',
       ChaoxingCourseService.portalUrl,
       ChaoxingCourseService.origin,

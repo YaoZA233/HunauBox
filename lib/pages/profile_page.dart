@@ -3,12 +3,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../providers/campus_api_provider.dart';
 import '../services/app_cookie_manager.dart';
 import '../services/agent_settings_store.dart';
 import '../services/agent_conversation_store.dart';
-import '../services/auth_service.dart';
-import '../services/electricity_service.dart';
-import '../services/campus_card_service.dart';
 import '../services/secure_storage_helper.dart';
 import 'about_page.dart';
 import 'help_feedback_page.dart';
@@ -36,9 +34,9 @@ class ProfilePage extends StatelessWidget {
     final container = ProviderScope.containerOf(context, listen: false);
     final agentSettings = container.read(agentSettingsProvider);
     final conversations = container.read(agentConversationsProvider);
-    await AuthService.cancelPendingLogins();
-    await ElectricityService.instance.clearSession();
-    await CampusCardService.instance.clearSession();
+    final api = container.read(campusApiProvider);
+    await api.logout(clearCredentials: true);
+    await api.campusCard.clearSession();
     try {
       await agentSettings.clear();
     } catch (_) {
@@ -55,10 +53,9 @@ class ProfilePage extends StatelessWidget {
       }
     }
     await storage.clearAll();
-    await ElectricityService.instance.clearSavedRoom();
-    await ElectricityService.instance.clearSavedRoom(slot: 1);
+    await container.read(campusApiProvider).electricity.clearAllSavedRooms();
     try {
-      await AppCookieManager().clearAllCookies();
+      await container.read(appCookieManagerProvider).clearAllCookies();
     } catch (_) {}
     onLogout();
     if (context.mounted) {
@@ -233,24 +230,27 @@ class _ProfileMenuItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
 
-    return ListTile(
-      leading: Icon(icon, color: colors.onSurfaceVariant, size: 22),
-      title: Text(
-        title,
-        style: TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w500,
-          color: colors.onSurface,
+    return Material(
+      type: MaterialType.transparency,
+      child: ListTile(
+        leading: Icon(icon, color: colors.onSurfaceVariant, size: 22),
+        title: Text(
+          title,
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w500,
+            color: colors.onSurface,
+          ),
         ),
+        trailing: Icon(
+          Icons.chevron_right_rounded,
+          size: 20,
+          color: colors.onSurfaceVariant,
+        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 3),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        onTap: onTap,
       ),
-      trailing: Icon(
-        Icons.chevron_right_rounded,
-        size: 20,
-        color: colors.onSurfaceVariant,
-      ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 3),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      onTap: onTap,
     );
   }
 }

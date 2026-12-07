@@ -1,26 +1,16 @@
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/chaoxing_course.dart';
-import '../services/app_cookie_manager.dart';
+import '../providers/campus_api_provider.dart';
 import '../services/chaoxing_cache_store.dart';
 import '../services/chaoxing_course_service.dart';
-import '../services/session_cookie_manager.dart';
 
 final chaoxingCacheProvider = Provider((ref) => ChaoxingCacheStore());
 final chaoxingCourseFetcherProvider =
     Provider<Future<List<ChaoxingCourse>> Function()>((ref) {
       return () async {
-        final cookies = AppCookieManager();
-        await cookies.initialize();
-        final dio = Dio(
-          BaseOptions(connectTimeout: const Duration(seconds: 20)),
-        );
-        try {
-          dio.interceptors.add(SessionCookieManager(cookies.dioCookieJar));
-          return await ChaoxingCourseService(dio).fetchCourses();
-        } finally {
-          dio.close(force: true);
-        }
+        final api = ref.read(campusApiProvider);
+        await api.ensureAuthenticated();
+        return ChaoxingCourseService(api.sessionDio.dio).fetchCourses();
       };
     });
 

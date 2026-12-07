@@ -1,22 +1,23 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smart_hunan_agri/models/score_model.dart';
+
 import 'package:smart_hunan_agri/pages/score_page.dart';
 import 'package:smart_hunan_agri/providers/score_provider.dart';
 
 class _FakeScoreNotifier extends ScoreNotifier {
   _FakeScoreNotifier()
     : super(
+        null,
         fetchOnCreate: false,
         initialState: ScoreState(
           isLoading: false,
           semesters: [
-            SemesterModel(value: '2025', xq: '1', name: '2025-2026 学年第一学期'),
+            SemesterModel(id: '2025-2026-1', name: '2025-2026 学年第一学期'),
           ],
           selectedSemester: SemesterModel(
-            value: '2025',
-            xq: '1',
+            id: '2025-2026-1',
             name: '2025-2026 学年第一学期',
           ),
           cachedAt: DateTime(2026, 11, 19, 9),

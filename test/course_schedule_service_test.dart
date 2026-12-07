@@ -1,5 +1,6 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smart_hunan_agri/models/course_model.dart';
+
 import 'package:smart_hunan_agri/services/course_schedule_service.dart';
 
 CourseModel _course({

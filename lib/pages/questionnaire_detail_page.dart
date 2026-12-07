@@ -1,9 +1,8 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
-import '../models/questionnaire_models.dart';
-import '../services/questionnaire_service.dart';
 import '../widgets/questionnaire_widgets.dart';
 import '../widgets/campus_loading_mark.dart';
 import '../widgets/campus_progress_bar.dart';
@@ -15,7 +14,7 @@ class QuestionnaireDetailPage extends StatefulWidget {
     required this.service,
   });
   final QuestionnaireItem item;
-  final QuestionnaireService service;
+  final QuestionnaireGateway service;
 
   @override
   State<QuestionnaireDetailPage> createState() =>
@@ -77,7 +76,7 @@ class _QuestionnaireDetailPageState extends State<QuestionnaireDetailPage> {
     } catch (e) {
       if (mounted) {
         setState(
-          () => _error = e is QuestionnaireException
+          () => _error = e is CampusException
               ? e.message
               : '暂时无法读取题目，请检查网络后重试',
         );
@@ -177,7 +176,6 @@ class _QuestionnaireDetailPageState extends State<QuestionnaireDetailPage> {
     });
     try {
       await widget.service.submit(
-        item: widget.item,
         detail: detail,
         answers: Map.of(_answers),
       );
@@ -187,11 +185,11 @@ class _QuestionnaireDetailPageState extends State<QuestionnaireDetailPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _submissionError = e is QuestionnaireException
+        _submissionError = e is CampusException
             ? e.message
             : '提交失败，请检查网络后重试';
         _requiresStatusCheck =
-            e is QuestionnaireException && e.requiresStatusCheck;
+            e is CampusException && e.code == 'submit_uncertain';
       });
     } finally {
       if (mounted) setState(() => _submitting = false);

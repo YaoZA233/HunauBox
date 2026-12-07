@@ -1,9 +1,9 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smart_hunan_agri/models/questionnaire_models.dart';
+
 import 'package:smart_hunan_agri/pages/questionnaire_detail_page.dart';
 import 'package:smart_hunan_agri/pages/questionnaire_list_page.dart';
-import 'package:smart_hunan_agri/services/questionnaire_service.dart';
 
 const pending = QuestionnaireItem(
   dm: 'survey',
@@ -47,14 +47,14 @@ const detail = QuestionnaireDetail(
   questions: questions,
 );
 
-class FakeService extends QuestionnaireService {
+class FakeService extends Fake implements QuestionnaireGateway {
   FakeService({this.items = const [pending, submitted], this.data = detail});
   final List<QuestionnaireItem> items;
   final QuestionnaireDetail data;
   int submissions = 0;
   int listReads = 0;
   Map<String, dynamic>? submittedAnswers;
-  QuestionnaireException? failure;
+  CampusException? failure;
 
   @override
   Future<List<QuestionnaireItem>> fetchList() async {
@@ -67,7 +67,6 @@ class FakeService extends QuestionnaireService {
 
   @override
   Future<void> submit({
-    required QuestionnaireItem item,
     required QuestionnaireDetail detail,
     required Map<String, dynamic> answers,
   }) async {
@@ -217,9 +216,9 @@ void main() {
 
   testWidgets('提交结果不明时禁用重复提交，返回刷新列表', (tester) async {
     final service = FakeService()
-      ..failure = const QuestionnaireException(
+      ..failure = const CampusException(
         '暂时无法确认提交结果，请返回列表核对状态',
-        requiresStatusCheck: true,
+        code: 'submit_uncertain',
       );
     await tester.pumpWidget(app(QuestionnaireListPage(service: service)));
     await tester.pumpAndSettle();

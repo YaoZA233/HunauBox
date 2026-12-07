@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../models/homework_model.dart';
+import 'package:chilleast_core/chilleast_core.dart';
 import '../providers/homework_provider.dart';
 import '../services/app_cookie_manager.dart';
 import '../widgets/campus_loading_mark.dart';
@@ -382,7 +382,7 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
       return;
     }
 
-    await AppCookieManager().injectAllChaoxingCookies();
+    await ref.read(appCookieManagerProvider).injectAllChaoxingCookies();
     if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute(

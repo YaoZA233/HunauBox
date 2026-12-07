@@ -1,6 +1,7 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smart_hunan_agri/models/exam_schedule_model.dart';
+
 import 'package:smart_hunan_agri/services/exam_storage.dart';
 import 'package:intl/intl.dart';
 
@@ -49,9 +50,9 @@ void main() {
       expect(loaded.length, equals(1));
       expect(loaded.first.id, equals('10762596'));
       expect(loaded.first.title, equals('补考试题'));
-      expect(loaded.first.time.year, equals(futureDate.year));
-      expect(loaded.first.time.month, equals(futureDate.month));
-      expect(loaded.first.time.day, equals(futureDate.day));
+      expect(loaded.first.time!.year, equals(futureDate.year));
+      expect(loaded.first.time!.month, equals(futureDate.month));
+      expect(loaded.first.time!.day, equals(futureDate.day));
 
       // 验证过期 ID 集合存储
       await storage.saveExpiredExamIds({'10762596', '9473825'});

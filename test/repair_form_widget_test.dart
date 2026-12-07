@@ -1,17 +1,19 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smart_hunan_agri/models/repair_models.dart';
-import 'package:smart_hunan_agri/pages/repair_page.dart';
-import 'package:smart_hunan_agri/services/repair_service.dart';
 
-class FakeRepairService extends RepairService {
+import 'package:smart_hunan_agri/pages/repair_page.dart';
+
+class FakeRepairService extends Fake implements RepairGateway {
   int lists = 0, submissions = 0;
   final release = Completer<void>();
   @override
   Future<List<RepairOrder>> fetchOrders({
-    bool ongoing = true,
+    required bool ongoing,
     bool isDraft = false,
+    int pageIndex = 1,
+    int pageSize = 10,
   }) async {
     lists++;
     return [];
@@ -61,7 +63,7 @@ class FakeRepairService extends RepairService {
     String query = '',
   }) async => [const RepairChoice('building-1', '测试楼栋')];
   @override
-  Future<String> submitForm(
+  Future<String> submit(
     RepairFormSession session,
     Map<String, dynamic> values, {
     bool isDraft = false,

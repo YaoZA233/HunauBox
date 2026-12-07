@@ -1,19 +1,11 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dio/dio.dart';
-import '../services/session_cookie_manager.dart';
-import '../models/homework_model.dart';
-import '../services/homework_service.dart';
 import '../services/homework_storage.dart';
 import '../services/app_cookie_manager.dart';
 import '../services/secure_storage_helper.dart';
 import '../services/course_notification_service.dart';
 import '../services/unified_capsule_service.dart';
-
-final homeworkServiceProvider = Provider((ref) {
-  final dio = Dio();
-  dio.interceptors.add(SessionCookieManager(AppCookieManager().dioCookieJar));
-  return HomeworkService(dio);
-});
+import 'campus_api_provider.dart';
 
 final homeworkStorageProvider = Provider((ref) => HomeworkStorage());
 
@@ -48,15 +40,18 @@ class HomeworkNotifier extends StateNotifier<AsyncValue<List<HomeworkModel>>> {
       final username = await SecureStorageHelper().getUsername();
       if (username == null) return;
       state = const AsyncValue.loading();
-      await AppCookieManager().syncMultiDomainCookiesFromWebView(null, [
-        'https://passport2.chaoxing.com',
-        'https://mooc1-api.chaoxing.com',
-        'https://mooc1.chaoxing.com',
-      ]);
+      await _ref
+          .read(appCookieManagerProvider)
+          .syncMultiDomainCookiesFromWebView(null, [
+            'https://passport2.chaoxing.com',
+            'https://mooc1-api.chaoxing.com',
+            'https://mooc1.chaoxing.com',
+          ]);
 
       final scraped = await _ref
-          .read(homeworkServiceProvider)
-          .fetchHomeworkList(username);
+          .read(campusApiProvider)
+          .homework
+          .fetchHomeworkList(studentId: username);
 
       final manualList = previousHomework.where((e) => e.isManual).toList();
 

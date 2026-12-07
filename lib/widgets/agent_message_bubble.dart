@@ -58,22 +58,28 @@ class AgentMessageBubble extends StatelessWidget {
               ],
             ),
             if (message.reasoning.isNotEmpty)
-              ExpansionTile(
-                key: ValueKey('reasoning-${message.hashCode}'),
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: const EdgeInsets.only(bottom: 16),
-                title: const Text('思考内容', style: TextStyle(fontSize: 13)),
-                subtitle: const Text('由模型服务返回', style: TextStyle(fontSize: 11)),
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: AppMarkdown(
-                      data: message.reasoning,
-                      fontSize: 13,
-                      textColor: colors.onSurfaceVariant,
-                    ),
+              Material(
+                type: MaterialType.transparency,
+                child: ExpansionTile(
+                  key: ValueKey('reasoning-${message.hashCode}'),
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.only(bottom: 16),
+                  title: const Text('思考内容', style: TextStyle(fontSize: 13)),
+                  subtitle: const Text(
+                    '由模型服务返回',
+                    style: TextStyle(fontSize: 11),
                   ),
-                ],
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: AppMarkdown(
+                        data: message.reasoning,
+                        fontSize: 13,
+                        textColor: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             const SizedBox(height: 8),
             AppMarkdown(

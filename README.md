@@ -74,11 +74,11 @@
 ## 技术栈
 
 - **框架**：Flutter，Dart SDK `^3.11.4`
-- **状态管理**：Riverpod、Provider
-- **网络请求**：Dio、Cookie Jar、Dio Cookie Manager
-- **网页服务**：`flutter_inappwebview`、`webview_flutter`
-- **数据解析**：`html`
-- **本地存储与安全**：Shared Preferences、Path Provider、Flutter Secure Storage、Crypto、Pointy Castle
+- **校园协议与业务核心**：`chilleast_core`（`v0.2.0`，统一封装认证会话 `CampusSessionManager`、共享 `SessionDio` / `CampusCookieJar` 及课表、成绩、考试、作业、空教室、通知、校园卡、账单、宿舍、电费、阳光服务、报修、请假、问卷网关）
+- **状态管理**：Riverpod（`flutter_riverpod`）
+- **网络与网页服务**：`dio`、`cookie_jar`（由 `chilleast_core` 统一管理主流校园会话）、`flutter_inappwebview`、`webview_flutter`
+- **数据解析**：`html`、`fast_gbk`
+- **本地存储与安全**：`shared_preferences`、`path_provider`、`flutter_secure_storage`、`crypto`、`pointycastle`（`^3.7.4`）
 - **版本更新**：默认通过 Gitee Releases 查询版本、展示更新说明并下载 APK 安装包；可在设置的“更新下载渠道”中切换 Gitee / GitHub，选择会保存在本机，并同时用于检查版本和下载 APK。关于应用页提供两个仓库入口。发布时需在对应仓库的 Releases 上传 APK 附件；没有发布版本时会提示切换更新源。
 - **系统能力**：定位、二维码扫描、课程通知、图片选择、分享、URL 调起
 - **界面与工具**：Material 3、Flutter SVG、Intl、Flutter Native Splash
@@ -95,11 +95,11 @@ smart_hunan_agri/
 ├── windows/                  # Windows 工程
 ├── assets/                   # 应用图标等资源
 ├── lib/
-│   ├── models/               # 数据模型和应用常量
+│   ├── models/               # 端侧独有数据模型（调课、Agent、天气、超星课程等）与常量
 │   ├── pages/                # 页面与业务界面
-│   ├── providers/            # Riverpod 状态提供者
-│   ├── services/             # 网络、认证、缓存和业务服务
-│   ├── utils/                # 解析器、日期和工具类
+│   ├── providers/            # Riverpod 状态提供者（含 CampusApi 组合根与宿主端口适配）
+│   ├── services/             # 端侧服务（WebView Cookie 桥、本地缓存、通知、Agent、体测/学费/WebVPN 等）
+│   ├── utils/                # 本地工具类（ICS 导入导出、课表日期计算、原子文件读写等）
 │   ├── widgets/              # 可复用组件
 │   └── main.dart             # 应用入口
 ├── docs/                     # 功能指南、实现记录和维护笔记

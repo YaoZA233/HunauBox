@@ -1,19 +1,21 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
-import '../models/leave_models.dart';
-import '../services/leave_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../providers/campus_api_provider.dart';
 import '../widgets/campus_loading_mark.dart';
 import 'leave_apply_page.dart';
 export 'leave_apply_page.dart';
 
-class LeavePage extends StatefulWidget {
-  final LeaveService? service;
+class LeavePage extends ConsumerStatefulWidget {
+  final LeaveGateway? service;
   const LeavePage({super.key, this.service});
   @override
-  State<LeavePage> createState() => _LeavePageState();
+  ConsumerState<LeavePage> createState() => _LeavePageState();
 }
 
-class _LeavePageState extends State<LeavePage> {
-  late final service = widget.service ?? LeaveService();
+class _LeavePageState extends ConsumerState<LeavePage> {
+  late final LeaveGateway service =
+      widget.service ?? ref.read(campusApiProvider).leave;
   late Future<List<LeaveRecord>> future;
   @override
   void initState() {
@@ -168,7 +170,7 @@ class _LeavePageState extends State<LeavePage> {
 
 class LeaveDetailPage extends StatefulWidget {
   final LeaveRecord record;
-  final LeaveService service;
+  final LeaveGateway service;
   const LeaveDetailPage({
     super.key,
     required this.record,
@@ -230,7 +232,7 @@ class _LeaveDetailPageState extends State<LeaveDetailPage> {
           }
           final detail = s.data!;
           String value(String key, [String fallback = '']) {
-            final v = detail.get(key);
+            final v = detail[key];
             return v.isEmpty ? fallback : v;
           }
 

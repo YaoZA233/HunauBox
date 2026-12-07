@@ -15,6 +15,7 @@
 ## 实现记录
 
 - [登录会话修复](session_login_fix.md)
+- [chilleast_core 接入架构说明](chilleast_core_migration.md)
 - [通知修复总结](notifications/notification-fix.md)
 - [通知技术修复](notifications/technical-fix.md)
 - [通知修复记录](notifications/CHANGELOG.md)

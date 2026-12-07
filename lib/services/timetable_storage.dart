@@ -1,10 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../models/course_model.dart';
 import '../models/timetable_adjustment.dart';
+import '../utils/ics_generator.dart';
+import 'app_logger.dart';
+import 'course_notification_service.dart';
 
 class TimetableStorage {
   static const String _fileName = 'current_timetable.ics';
@@ -187,5 +190,81 @@ class TimetableStorage {
       final file = File('${directory.path}/$_adjustmentFileName');
       if (await file.exists()) await file.delete();
     } catch (_) {}
+  }
+
+  /// Atomically persists a synced [TimetableFetchResult] and reschedules
+  /// course notifications.
+  Future<void> saveSyncedTimetable(
+    TimetableFetchResult result, {
+    String? semester,
+  }) async {
+    final firstWeekMonday = result.firstWeekMonday;
+    if (firstWeekMonday == null) {
+      throw Exception('移动教务未返回本学期日期，暂时无法生成课表');
+    }
+    final resolvedSemester = semester ?? _inferSemesterId(firstWeekMonday);
+    final icsContent = IcsGenerator.generate(
+      result.courses,
+      firstWeekMonday,
+    );
+    final previousIcs = await readTimetable();
+    final previousMetadata = await readMetadata();
+    final previousCourses = await readCourseList();
+    final previousAdjustments = await readAdjustments();
+
+    try {
+      await saveTimetable(icsContent);
+      await saveCourseList(result.courses);
+      await deleteAdjustments();
+      await saveMetadata(
+        semester: resolvedSemester,
+        firstWeekMonday: firstWeekMonday,
+      );
+    } catch (_) {
+      try {
+        if (previousIcs == null) {
+          await deleteTimetable();
+        } else {
+          await saveTimetable(previousIcs);
+        }
+        final sem = previousMetadata?['semester'];
+        final mon = previousMetadata?['firstWeekMonday'];
+        if (sem is String && mon is String) {
+          await saveMetadata(
+            semester: sem,
+            firstWeekMonday: DateTime.parse(mon),
+          );
+        } else {
+          await deleteMetadata();
+        }
+        if (previousCourses.isEmpty) {
+          await deleteCourseList();
+        } else {
+          await saveCourseList(previousCourses);
+        }
+        await saveAdjustments(previousAdjustments);
+      } catch (e) {
+        AppLogger.instance.e('恢复旧课表失败: $e');
+      }
+      rethrow;
+    }
+
+    try {
+      await CourseNotificationService.instance.rescheduleIfEnabled();
+    } catch (e) {
+      AppLogger.instance.w('课表同步成功，但课程通知重排失败: $e');
+    }
+  }
+
+  static String _inferSemesterId(DateTime firstWeekMonday) {
+    final year = firstWeekMonday.year;
+    final month = firstWeekMonday.month;
+    if (month >= 8) {
+      return '$year-${year + 1}-1';
+    }
+    if (month <= 1) {
+      return '${year - 1}-$year-1';
+    }
+    return '${year - 1}-$year-2';
   }
 }

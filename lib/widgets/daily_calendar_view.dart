@@ -1,9 +1,9 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../models/course_model.dart';
 import '../models/timetable_adjustment.dart';
 import '../services/timetable_adjustment_service.dart';
 import '../utils/date_calculator.dart';

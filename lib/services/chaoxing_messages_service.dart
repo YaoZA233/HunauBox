@@ -48,11 +48,14 @@ class ChaoxingChatMessage {
 /// Only rendered conversation and message fields are returned to Dart.
 class ChaoxingMessagesService {
   ChaoxingMessagesService({
+    AppCookieManager? cookies,
     Future<dynamic> Function(String)? evaluate,
     Future<void> Function(Duration)? wait,
-  }) : _reader = evaluate,
+  }) : _cookies = cookies,
+       _reader = evaluate,
        _wait = wait ?? Future<void>.delayed;
 
+  final AppCookieManager? _cookies;
   final Future<dynamic> Function(String)? _reader;
   final Future<void> Function(Duration) _wait;
   static const url = 'https://fe.chaoxing.com/front/webim/index.html';
@@ -63,14 +66,17 @@ class ChaoxingMessagesService {
   Completer<void>? _reloaded;
 
   Future<void> start() async {
-    await AppCookieManager().initialize();
-    await AppCookieManager().injectAllChaoxingCookies();
-    for (final url in [
-      ChaoxingMessagesService.url,
-      'https://learn.chaoxing.com',
-      'https://im.chaoxing.com',
-    ]) {
-      await AppCookieManager().syncMultiDomainCookiesToWebView(url);
+    final cookies = _cookies;
+    if (cookies != null) {
+      await cookies.initialize();
+      await cookies.injectAllChaoxingCookies();
+      for (final url in [
+        ChaoxingMessagesService.url,
+        'https://learn.chaoxing.com',
+        'https://im.chaoxing.com',
+      ]) {
+        await cookies.syncMultiDomainCookiesToWebView(url);
+      }
     }
     if (_disposed) throw StateError('页面已关闭');
     _view = HeadlessInAppWebView(

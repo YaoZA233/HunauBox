@@ -1,13 +1,11 @@
-import 'dart:io';
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import '../models/repair_models.dart';
-import '../services/repair_service.dart';
 import '../models/leave_application.dart';
 import '../widgets/campus_loading_mark.dart';
 
 class RepairFormPage extends StatefulWidget {
-  final RepairService service;
+  final RepairGateway service;
   final RepairCatalog catalog;
   const RepairFormPage({
     super.key,
@@ -205,7 +203,8 @@ class _RepairFormPageState extends State<RepairFormPage> {
       final file = await widget.service.uploadAttachment(
         _session!,
         field,
-        File(image.path),
+        bytes: await image.readAsBytes(),
+        fileName: image.name,
       );
       if (mounted) {
         setState(
@@ -252,7 +251,7 @@ class _RepairFormPageState extends State<RepairFormPage> {
     }
     setState(() => _busy = true);
     try {
-      await widget.service.submitForm(_session!, values);
+      await widget.service.submit(_session!, values);
       if (mounted) {
         _message('报修已提交');
         Navigator.pop(context, true);

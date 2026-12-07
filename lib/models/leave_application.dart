@@ -1,4 +1,4 @@
-import 'leave_models.dart';
+import 'package:chilleast_core/chilleast_core.dart';
 
 /// The native form and XGXT must send the same application contract.
 class LeaveApplication {

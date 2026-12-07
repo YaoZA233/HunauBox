@@ -1,21 +1,16 @@
 import 'dart:async';
-import '../services/finance_cache_store.dart';
 
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
-import '../models/electricity_model.dart';
-import '../models/homework_model.dart';
-import '../models/campus_card_bill.dart';
-import '../models/exam_schedule_model.dart';
+import '../providers/campus_api_provider.dart';
 import '../providers/homework_provider.dart';
 import '../providers/notice_provider.dart';
 import '../providers/exam_provider.dart';
 import '../providers/chaoxing_course_provider.dart';
 import '../services/auth_guard.dart';
-import '../services/campus_card_bill_service.dart';
-import '../services/campus_card_service.dart';
-import '../services/electricity_service.dart';
 import '../services/overview_card_layout_store.dart';
 import '../widgets/app_ui_kit.dart';
 import '../widgets/campus_loading_mark.dart';
@@ -87,7 +82,11 @@ class BalanceOverviewPage extends ConsumerStatefulWidget {
   final Future<CampusCardInfo> Function()? loadCardInfo;
   final Future<ElectricityBalanceInfo> Function(SavedElectricityRoom)?
   loadElectricityBalance;
-  final Future<List<CampusCardBill>> Function(CampusCardBillQuery)?
+  final Future<List<TransactionRecord>> Function({
+    required String beginDate,
+    required String endDate,
+    required String tradeType,
+  })?
   loadRecentBills;
   final Future<List<ExamScheduleModel>> Function()? loadExams;
 
@@ -95,11 +94,6 @@ class BalanceOverviewPage extends ConsumerStatefulWidget {
   ConsumerState<BalanceOverviewPage> createState() =>
       _BalanceOverviewPageState();
 }
-
-/// 默认查询近 7 天的校园卡消费记录（复用现有账单服务与授权会话）。
-Future<List<CampusCardBill>> _defaultLoadRecentBills(
-  CampusCardBillQuery query,
-) => CampusCardBillService.instance.query(query);
 
 class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
     with AutomaticKeepAliveClientMixin<BalanceOverviewPage> {
@@ -162,7 +156,7 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
   final _elecRequestIds = List<int>.filled(2, 0);
 
   // ── 校园卡最近消费 ────────────────────────────────────────────────────────
-  CampusCardBill? _recentBill;
+  TransactionRecord? _recentBill;
   bool _billLoading = false;
   String? _billError;
   int _billRequestId = 0;
@@ -326,22 +320,17 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
       _cardError = null;
     });
     try {
+      final card = ref.read(campusApiProvider).campusCard;
       if (_cardInfo == null && widget.loadCardInfo == null) {
-        final cached = await CampusCardService.instance.getStoredCardInfo();
+        final cached = await card.getStoredCardInfo();
         if (!mounted) return;
         if (cached != null) {
-          setState(
-            () => _cardInfo = CampusCardInfo(
-              name: cached.data['name'] as String,
-              idserial: cached.data['idserial'] as String,
-              balance: cached.data['balance'] as String,
-            ),
-          );
+          setState(() => _cardInfo = cached);
         }
       }
       final info =
           await (widget.loadCardInfo ??
-              CampusCardService.instance.fetchRechargeInfo)();
+              () => card.fetchRechargeInfo(forceRefresh: true))();
       if (mounted) setState(() => _cardInfo = info);
     } catch (e) {
       if (mounted) setState(() => _cardError = '获取失败');
@@ -357,14 +346,11 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
       _elecErrors[slot] = null;
     });
     try {
-      final service = ElectricityService.instance;
+      final service = ref.read(campusApiProvider).electricity;
       final saved = await service.getSavedRoom(slot: slot);
       if (!mounted || requestId != _elecRequestIds[slot]) return;
       setState(() {
-        if (saved == null ||
-            _savedRooms[slot] == null ||
-            ElectricityService.balanceCacheKey(saved) !=
-                ElectricityService.balanceCacheKey(_savedRooms[slot]!)) {
+        if (saved == null || saved != _savedRooms[slot]) {
           _elecBalances[slot] = null;
         }
         _savedRooms[slot] = saved;
@@ -372,16 +358,10 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
       if (saved == null) return;
       if (_elecBalances[slot] == null &&
           widget.loadElectricityBalance == null) {
-        final cached = await FinanceCacheStore.read(
-          ElectricityService.balanceCacheKey(saved),
-        );
+        final cached = await service.getSavedBalance(slot: slot);
         if (!mounted || requestId != _elecRequestIds[slot]) return;
         if (cached != null) {
-          setState(
-            () => _elecBalances[slot] = ElectricityBalanceInfo.fromJson(
-              cached.data,
-            ),
-          );
+          setState(() => _elecBalances[slot] = cached);
         }
       }
       final balance =
@@ -392,6 +372,9 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
                 roomId: saved.roomId,
                 mertype: saved.mertype,
               ));
+      if (widget.loadElectricityBalance == null) {
+        await service.saveSavedBalance(balance, slot: slot);
+      }
       if (mounted && requestId == _elecRequestIds[slot]) {
         setState(() => _elecBalances[slot] = balance);
       }
@@ -415,14 +398,14 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
     try {
       final end = DateUtils.dateOnly(DateTime.now());
       final begin = DateTime(end.year, end.month, end.day - 6);
-      final query = CampusCardBillQuery(
-        beginDate: begin,
-        endDate: end,
-        type: CampusCardTradeType.consume,
-      );
-      final bills = await (widget.loadRecentBills ?? _defaultLoadRecentBills)(
-        query,
-      );
+      final fmt = DateFormat('yyyy-MM-dd');
+      final bills =
+          await (widget.loadRecentBills ??
+              ref.read(campusApiProvider).transactions.queryTransactions)(
+            beginDate: fmt.format(begin),
+            endDate: fmt.format(end),
+            tradeType: TransactionType.consume.value,
+          );
       if (!mounted || requestId != _billRequestId) return;
       setState(() => _recentBill = bills.isEmpty ? null : bills.first);
     } catch (_) {
@@ -455,7 +438,10 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
       }
       if (!mounted || requestId != _examRequestId) return;
       final sorted = List<ExamScheduleModel>.of(exams)
-        ..sort((a, b) => a.time.compareTo(b.time));
+        ..sort(
+          (a, b) =>
+              (a.time ?? DateTime(9999)).compareTo(b.time ?? DateTime(9999)),
+        );
       setState(() => _nextExam = sorted.isEmpty ? null : sorted.first);
     } catch (_) {
       if (mounted && requestId == _examRequestId) {
@@ -651,8 +637,11 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
             icon: Icons.event_note_outlined,
             title: '最近考试',
             detail: _nextExam!.title,
-            badgeLabel: _formatExamTime(_nextExam!.time),
-            badgeVariant: _isWithinDay(_nextExam!.time)
+            badgeLabel: _nextExam!.time != null
+                ? _formatExamTime(_nextExam!.time!)
+                : '时间待定',
+            badgeVariant:
+                _nextExam!.time != null && _isWithinDay(_nextExam!.time!)
                 ? AppBadgeVariant.warning
                 : AppBadgeVariant.neutral,
             isLoading: false,
@@ -1790,7 +1779,9 @@ class _UpcomingExamCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final now = DateTime.now();
-    final isUrgent = _isWithinDay(exam.time) && !exam.time.isBefore(now);
+    final examTime = exam.time;
+    final isUrgent =
+        examTime != null && _isWithinDay(examTime) && !examTime.isBefore(now);
     final details = <String>[
       if (exam.courseName.trim().isNotEmpty) exam.courseName.trim(),
       if (exam.location != null && exam.location!.trim().isNotEmpty)
@@ -1845,7 +1836,7 @@ class _UpcomingExamCard extends StatelessWidget {
           ),
           const SizedBox(width: AppSpacing.sm),
           AppBadge(
-            label: _formatExamTime(exam.time),
+            label: examTime != null ? _formatExamTime(examTime) : '时间待定',
             variant: isUrgent
                 ? AppBadgeVariant.warning
                 : AppBadgeVariant.neutral,
