@@ -1,18 +1,18 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../models/classroom_model.dart';
-import '../services/classroom_service.dart';
+import '../providers/campus_api_provider.dart';
 import '../widgets/campus_loading_mark.dart';
 
-class EmptyClassroomPage extends StatefulWidget {
+class EmptyClassroomPage extends ConsumerStatefulWidget {
   const EmptyClassroomPage({super.key});
 
   @override
-  State<EmptyClassroomPage> createState() => _EmptyClassroomPageState();
+  ConsumerState<EmptyClassroomPage> createState() => _EmptyClassroomPageState();
 }
 
-class _EmptyClassroomPageState extends State<EmptyClassroomPage> {
-  final _service = ClassroomService.instance;
+class _EmptyClassroomPageState extends ConsumerState<EmptyClassroomPage> {
 
   ClassroomInquiryOptions? _options;
   bool _loadingOptions = true;
@@ -39,7 +39,7 @@ class _EmptyClassroomPageState extends State<EmptyClassroomPage> {
     });
 
     try {
-      final options = await _service.fetchOptions();
+      final options = await ref.read(campusApiProvider).classrooms.fetchOptions();
       if (!mounted) return;
 
       setState(() {
@@ -79,7 +79,7 @@ class _EmptyClassroomPageState extends State<EmptyClassroomPage> {
     });
 
     try {
-      final results = await _service.queryClassrooms(
+      final results = await ref.read(campusApiProvider).classrooms.queryClassrooms(
         building: _selectedBuilding!,
         week: _selectedWeek!,
         jc: _selectedSection!,

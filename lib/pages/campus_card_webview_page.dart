@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../widgets/campus_loading_mark.dart';
 import '../widgets/campus_progress_bar.dart';
 
@@ -7,14 +8,16 @@ import '../models/app_constants.dart';
 import '../services/campus_card_service.dart';
 import '../services/app_cookie_manager.dart';
 
-class CampusCardWebViewPage extends StatefulWidget {
+class CampusCardWebViewPage extends ConsumerStatefulWidget {
   const CampusCardWebViewPage({super.key});
 
   @override
-  State<CampusCardWebViewPage> createState() => _CampusCardWebViewPageState();
+  ConsumerState<CampusCardWebViewPage> createState() =>
+      _CampusCardWebViewPageState();
 }
 
-class _CampusCardWebViewPageState extends State<CampusCardWebViewPage> {
+class _CampusCardWebViewPageState
+    extends ConsumerState<CampusCardWebViewPage> {
   double _progress = 0;
   InAppWebViewController? _webViewController;
   late Future<String> _sessionReady;
@@ -31,7 +34,9 @@ class _CampusCardWebViewPageState extends State<CampusCardWebViewPage> {
       throw Exception('校园卡授权失败，请稍后重试');
     }
     final url = service.getCampusCardHomeUrl();
-    await AppCookieManager().syncMultiDomainCookiesToWebView(url);
+    await ref
+        .read(appCookieManagerProvider)
+        .syncMultiDomainCookiesToWebView(url);
     return url;
   }
 

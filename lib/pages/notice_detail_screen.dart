@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../providers/campus_api_provider.dart';
 import '../providers/notice_provider.dart';
-import '../services/notice_service.dart';
 import '../services/app_logger.dart';
 import '../widgets/campus_loading_mark.dart';
 
@@ -16,7 +16,6 @@ class NoticeDetailScreen extends ConsumerStatefulWidget {
 
 class _NoticeDetailScreenState extends ConsumerState<NoticeDetailScreen> {
   final _logger = AppLogger.instance;
-  final NoticeService _noticeService = NoticeService();
 
   bool _isLoading = true;
   Map<String, dynamic>? _detailData;
@@ -35,7 +34,10 @@ class _NoticeDetailScreenState extends ConsumerState<NoticeDetailScreen> {
     });
 
     try {
-      final data = await _noticeService.fetchNoticeDetail(widget.noticeId);
+      final data = await ref
+          .read(campusApiProvider)
+          .notices
+          .fetchNoticeDetail(widget.noticeId);
       if (mounted) {
         setState(() {
           _detailData = data;

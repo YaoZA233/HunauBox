@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/electricity_model.dart';
-import '../models/homework_model.dart';
+import 'package:chilleast_core/chilleast_core.dart';
 import '../models/campus_card_bill.dart';
-import '../models/exam_schedule_model.dart';
+import 'package:chilleast_core/chilleast_core.dart';
 import '../providers/homework_provider.dart';
 import '../providers/notice_provider.dart';
 import '../providers/exam_provider.dart';
@@ -455,7 +455,10 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
       }
       if (!mounted || requestId != _examRequestId) return;
       final sorted = List<ExamScheduleModel>.of(exams)
-        ..sort((a, b) => a.time.compareTo(b.time));
+        ..sort(
+          (a, b) =>
+              (a.time ?? DateTime(9999)).compareTo(b.time ?? DateTime(9999)),
+        );
       setState(() => _nextExam = sorted.isEmpty ? null : sorted.first);
     } catch (_) {
       if (mounted && requestId == _examRequestId) {
@@ -651,8 +654,11 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
             icon: Icons.event_note_outlined,
             title: '最近考试',
             detail: _nextExam!.title,
-            badgeLabel: _formatExamTime(_nextExam!.time),
-            badgeVariant: _isWithinDay(_nextExam!.time)
+            badgeLabel: _nextExam!.time != null
+                ? _formatExamTime(_nextExam!.time!)
+                : '时间待定',
+            badgeVariant:
+                _nextExam!.time != null && _isWithinDay(_nextExam!.time!)
                 ? AppBadgeVariant.warning
                 : AppBadgeVariant.neutral,
             isLoading: false,
@@ -1790,7 +1796,9 @@ class _UpcomingExamCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final now = DateTime.now();
-    final isUrgent = _isWithinDay(exam.time) && !exam.time.isBefore(now);
+    final examTime = exam.time;
+    final isUrgent =
+        examTime != null && _isWithinDay(examTime) && !examTime.isBefore(now);
     final details = <String>[
       if (exam.courseName.trim().isNotEmpty) exam.courseName.trim(),
       if (exam.location != null && exam.location!.trim().isNotEmpty)
@@ -1845,7 +1853,7 @@ class _UpcomingExamCard extends StatelessWidget {
           ),
           const SizedBox(width: AppSpacing.sm),
           AppBadge(
-            label: _formatExamTime(exam.time),
+            label: examTime != null ? _formatExamTime(examTime) : '时间待定',
             variant: isUrgent
                 ? AppBadgeVariant.warning
                 : AppBadgeVariant.neutral,

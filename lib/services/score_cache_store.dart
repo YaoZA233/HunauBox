@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../models/score_model.dart';
+import 'package:chilleast_core/chilleast_core.dart';
 import 'secure_storage_helper.dart';
 
 class ScoreCacheSnapshot {
@@ -100,8 +100,7 @@ class ScoreCacheStore {
   };
 
   SemesterModel _semesterFromJson(Map value) => SemesterModel(
-    value: value['value']?.toString() ?? '',
-    xq: value['xq']?.toString() ?? '',
+    id: (value['id'] ?? value['value'] ?? '').toString(),
     name: value['name']?.toString() ?? '',
     isActive: value['isActive'] == true,
   );

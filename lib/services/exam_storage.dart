@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import '../utils/atomic_storage_helper.dart';
-import '../models/exam_schedule_model.dart';
+import 'package:chilleast_core/chilleast_core.dart';
 
 class ExamStorage {
   static const String _fileName = 'exam_schedule_list.json';
@@ -24,9 +24,11 @@ class ExamStorage {
 
   /// 判断考试开始时间是否为今天或今天之后的日期
   static bool isUpcomingOrToday(ExamScheduleModel exam, [DateTime? now]) {
+    final time = exam.time;
+    if (time == null) return false;
     final current = now ?? DateTime.now();
     final todayStart = DateTime(current.year, current.month, current.day);
-    return !exam.time.isBefore(todayStart);
+    return !time.isBefore(todayStart);
   }
 
   /// 判断考试是否已过期（开始时间早于今天 00:00:00）

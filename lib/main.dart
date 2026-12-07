@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'providers/background_provider.dart';
+import 'providers/campus_api_provider.dart';
 import 'services/app_cookie_manager.dart';
 import 'services/course_notification_service.dart';
 import 'pages/main_navigator.dart';
@@ -48,8 +49,14 @@ void main() async {
   } catch (_) {
     // Notifications are optional; never prevent the main UI from starting.
   }
-  await AppCookieManager().initialize(); // 初始化 Cookie 库
-  runApp(const ProviderScope(child: SmartHunanAgriApp()));
+  final container = ProviderContainer();
+  await container.read(appCookieManagerProvider).initialize(); // 初始化 Cookie 库
+  runApp(
+    UncontrolledProviderScope(
+      container: container,
+      child: const SmartHunanAgriApp(),
+    ),
+  );
   if (LiveCourseService.instance.supported) {
     LiveCourseService.channel.setMethodCallHandler((call) async {
       if (call.method == 'openTimetable') _openCourseTimetable();

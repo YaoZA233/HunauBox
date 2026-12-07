@@ -3,6 +3,7 @@ import 'dart:collection';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/app_cookie_manager.dart';
@@ -10,7 +11,7 @@ import '../services/webvpn_auth_service.dart';
 import '../widgets/campus_loading_mark.dart';
 import '../widgets/campus_progress_bar.dart';
 
-class WebViewDetailPage extends StatefulWidget {
+class WebViewDetailPage extends ConsumerStatefulWidget {
   final String title;
   final String url;
   final bool showAppBar;
@@ -33,10 +34,10 @@ class WebViewDetailPage extends StatefulWidget {
   });
 
   @override
-  State<WebViewDetailPage> createState() => _WebViewDetailPageState();
+  ConsumerState<WebViewDetailPage> createState() => _WebViewDetailPageState();
 }
 
-class _WebViewDetailPageState extends State<WebViewDetailPage> {
+class _WebViewDetailPageState extends ConsumerState<WebViewDetailPage> {
   static const int _loadTimeoutSeconds = 60;
   static const String _chaoxingUA =
       'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Mobile Safari/537.36 (device:MEIZU 20) Language/zh_CN com.chaoxing.mobile.hunannongyedaxue/ChaoXingStudy_1000257_5.3_android_phone_53_234 (Kalimdor)';
@@ -59,14 +60,15 @@ class _WebViewDetailPageState extends State<WebViewDetailPage> {
   }
 
   Future<void> _prepareCookies() async {
-    await AppCookieManager().syncMultiDomainCookiesFromWebView(widget.url);
+    final cookies = ref.read(appCookieManagerProvider);
+    await cookies.syncMultiDomainCookiesFromWebView(widget.url);
     if (_isWebVpnUrl(widget.url)) {
-      await WebVpnAuthService().ensureSession();
-      await AppCookieManager().syncMultiDomainCookiesToWebView(widget.url);
+      await WebVpnAuthService(cookies: cookies).ensureSession();
+      await cookies.syncMultiDomainCookiesToWebView(widget.url);
     } else if (_isChaoxingUrl(widget.url)) {
-      await AppCookieManager().injectAllChaoxingCookies();
+      await cookies.injectAllChaoxingCookies();
     } else {
-      await AppCookieManager().syncMultiDomainCookiesToWebView(widget.url);
+      await cookies.syncMultiDomainCookiesToWebView(widget.url);
     }
   }
 

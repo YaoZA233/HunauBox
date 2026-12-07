@@ -1,17 +1,18 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
-import '../services/auth_service.dart';
-import '../services/sso_auth_exception.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../providers/campus_api_provider.dart';
 import 'app_ui_kit.dart';
 import 'campus_loading_mark.dart';
 
-class LoginBottomSheet extends StatefulWidget {
+class LoginBottomSheet extends ConsumerStatefulWidget {
   const LoginBottomSheet({super.key});
 
   @override
-  State<LoginBottomSheet> createState() => _LoginBottomSheetState();
+  ConsumerState<LoginBottomSheet> createState() => _LoginBottomSheetState();
 }
 
-class _LoginBottomSheetState extends State<LoginBottomSheet>
+class _LoginBottomSheetState extends ConsumerState<LoginBottomSheet>
     with SingleTickerProviderStateMixin {
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -55,13 +56,15 @@ class _LoginBottomSheetState extends State<LoginBottomSheet>
     setState(() => _isLoading = true);
 
     try {
-      final auth = AuthService();
-      await auth.login(
+      final session = ref.read(campusSessionManagerProvider);
+      final result = await session.loginWithCredentials(
         _usernameController.text.trim(),
         _passwordController.text.trim(),
-        context,
       );
-      final userInfo = await auth.fetchFullUserInfo();
+      final userInfo = <String, String?>{
+        'realName': result.identity?.realName,
+        'avatarUrl': null,
+      };
 
       if (mounted) {
         Navigator.pop(context, userInfo);
@@ -69,7 +72,7 @@ class _LoginBottomSheetState extends State<LoginBottomSheet>
     } catch (e) {
       if (mounted) {
         final errorMsg =
-            e is SsoAuthException ? e.message : '统一认证连接失败，请稍后重试';
+            e is CampusException ? e.message : '统一认证连接失败，请稍后重试';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(errorMsg),

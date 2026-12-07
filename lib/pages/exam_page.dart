@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../models/app_constants.dart';
-import '../models/exam_schedule_model.dart';
+import 'package:chilleast_core/chilleast_core.dart';
 import '../providers/exam_provider.dart';
 import '../widgets/campus_loading_mark.dart';
 import 'webview_detail_page.dart';
@@ -199,7 +199,8 @@ class _ExamPageState extends ConsumerState<ExamPage> {
     bool isDark,
   ) {
     final now = DateTime.now();
-    final isPast = exam.time.isBefore(now);
+    final examTime = exam.time;
+    final isPast = examTime != null && examTime.isBefore(now);
     final theme = Theme.of(context);
     final cardColor = isDark
         ? theme.cardTheme.color ?? const Color(0xFF1E1E1E)
@@ -304,20 +305,22 @@ class _ExamPageState extends ConsumerState<ExamPage> {
                 Builder(
                   builder: (context) {
                     final String timeDisplay;
-                    if (exam.endTime != null) {
-                      if (exam.time.year == exam.endTime!.year &&
-                          exam.time.month == exam.endTime!.month &&
-                          exam.time.day == exam.endTime!.day) {
+                    if (examTime == null) {
+                      timeDisplay = '时间待定';
+                    } else if (exam.endTime != null) {
+                      if (examTime.year == exam.endTime!.year &&
+                          examTime.month == exam.endTime!.month &&
+                          examTime.day == exam.endTime!.day) {
                         timeDisplay =
-                            '${DateFormat('yyyy-MM-dd HH:mm').format(exam.time)} ~ ${DateFormat('HH:mm').format(exam.endTime!)}';
+                            '${DateFormat('yyyy-MM-dd HH:mm').format(examTime)} ~ ${DateFormat('HH:mm').format(exam.endTime!)}';
                       } else {
                         timeDisplay =
-                            '${DateFormat('yyyy-MM-dd HH:mm').format(exam.time)} ~ ${DateFormat('yyyy-MM-dd HH:mm').format(exam.endTime!)}';
+                            '${DateFormat('yyyy-MM-dd HH:mm').format(examTime)} ~ ${DateFormat('yyyy-MM-dd HH:mm').format(exam.endTime!)}';
                       }
                     } else {
                       timeDisplay = DateFormat(
                         'yyyy-MM-dd HH:mm',
-                      ).format(exam.time);
+                      ).format(examTime);
                     }
 
                     return Row(

@@ -1,21 +1,22 @@
 import 'dart:math' as math;
 
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../models/score_model.dart';
-import '../services/score_service.dart';
+import '../providers/campus_api_provider.dart';
 import '../widgets/campus_loading_mark.dart';
 import '../widgets/campus_progress_bar.dart';
 
-class ScoreAnalysisPage extends StatefulWidget {
+class ScoreAnalysisPage extends ConsumerStatefulWidget {
   const ScoreAnalysisPage({super.key, this.loadScores});
   final Future<Map<SemesterModel, List<ScoreModel>>> Function()? loadScores;
 
   @override
-  State<ScoreAnalysisPage> createState() => _ScoreAnalysisPageState();
+  ConsumerState<ScoreAnalysisPage> createState() => _ScoreAnalysisPageState();
 }
 
-class _ScoreAnalysisPageState extends State<ScoreAnalysisPage> {
+class _ScoreAnalysisPageState extends ConsumerState<ScoreAnalysisPage> {
   late Future<_AnalysisSnapshot> _analysisFuture;
 
   @override
@@ -24,8 +25,19 @@ class _ScoreAnalysisPageState extends State<ScoreAnalysisPage> {
     _analysisFuture = _load();
   }
 
+  Future<Map<SemesterModel, List<ScoreModel>>> _fetchAllScores() async {
+    final gateway = ref.read(campusApiProvider).scores;
+    final semesters = await gateway.fetchSemesterList();
+    final entries = await Future.wait(
+      semesters.map(
+        (s) async => MapEntry(s, await gateway.fetchScores(semester: s.value)),
+      ),
+    );
+    return Map<SemesterModel, List<ScoreModel>>.fromEntries(entries);
+  }
+
   Future<_AnalysisSnapshot> _load() async => _AnalysisSnapshot.from(
-    await (widget.loadScores ?? ScoreService.instance.fetchAllScores)(),
+    await (widget.loadScores ?? _fetchAllScores)(),
   );
 
   Future<void> _reload() async {

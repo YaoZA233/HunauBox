@@ -3,10 +3,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../providers/campus_api_provider.dart';
 import '../services/app_cookie_manager.dart';
 import '../services/agent_settings_store.dart';
 import '../services/agent_conversation_store.dart';
-import '../services/auth_service.dart';
 import '../services/electricity_service.dart';
 import '../services/campus_card_service.dart';
 import '../services/secure_storage_helper.dart';
@@ -36,7 +36,7 @@ class ProfilePage extends StatelessWidget {
     final container = ProviderScope.containerOf(context, listen: false);
     final agentSettings = container.read(agentSettingsProvider);
     final conversations = container.read(agentConversationsProvider);
-    await AuthService.cancelPendingLogins();
+    await container.read(campusApiProvider).logout(clearCredentials: true);
     await ElectricityService.instance.clearSession();
     await CampusCardService.instance.clearSession();
     try {
@@ -58,7 +58,7 @@ class ProfilePage extends StatelessWidget {
     await ElectricityService.instance.clearSavedRoom();
     await ElectricityService.instance.clearSavedRoom(slot: 1);
     try {
-      await AppCookieManager().clearAllCookies();
+      await container.read(appCookieManagerProvider).clearAllCookies();
     } catch (_) {}
     onLogout();
     if (context.mounted) {

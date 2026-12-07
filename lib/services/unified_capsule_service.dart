@@ -5,7 +5,7 @@ import '../utils/ics_parser.dart';
 import 'course_schedule_service.dart';
 import 'timetable_storage.dart';
 import 'homework_storage.dart';
-import '../models/homework_model.dart';
+import 'package:chilleast_core/chilleast_core.dart';
 import 'course_notification_settings_store.dart';
 
 /// 统一胶囊通知服务

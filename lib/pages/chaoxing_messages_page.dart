@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/app_cookie_manager.dart';
 import '../services/chaoxing_course_service.dart';
@@ -8,16 +9,17 @@ import 'webview_detail_page.dart';
 import '../widgets/campus_loading_mark.dart';
 import '../widgets/campus_progress_bar.dart';
 
-class ChaoxingMessagesPage extends StatefulWidget {
+class ChaoxingMessagesPage extends ConsumerStatefulWidget {
   const ChaoxingMessagesPage({super.key, this.createService, this.cache});
   final ChaoxingMessagesService Function()? createService;
   final ChaoxingCacheStore? cache;
 
   @override
-  State<ChaoxingMessagesPage> createState() => _ChaoxingMessagesPageState();
+  ConsumerState<ChaoxingMessagesPage> createState() =>
+      _ChaoxingMessagesPageState();
 }
 
-class _ChaoxingMessagesPageState extends State<ChaoxingMessagesPage> {
+class _ChaoxingMessagesPageState extends ConsumerState<ChaoxingMessagesPage> {
   ChaoxingMessagesService? _service;
   final _search = TextEditingController();
   List<ChaoxingConversation>? _conversations;
@@ -102,7 +104,9 @@ class _ChaoxingMessagesPageState extends State<ChaoxingMessagesPage> {
     }
     if (!mounted || generation != _generation) return;
     final service =
-        old ?? widget.createService?.call() ?? ChaoxingMessagesService();
+        old ??
+        widget.createService?.call() ??
+        ChaoxingMessagesService(cookies: ref.read(appCookieManagerProvider));
     _service = service;
     try {
       List<ChaoxingConversation> result;
@@ -175,7 +179,7 @@ class _ChaoxingMessagesPageState extends State<ChaoxingMessagesPage> {
       ),
     );
     if (!mounted) return;
-    await AppCookieManager().syncMultiDomainCookiesFromWebView(null, [
+    await ref.read(appCookieManagerProvider).syncMultiDomainCookiesFromWebView(null, [
       'https://passport2.chaoxing.com',
       'https://fe.chaoxing.com',
       'https://learn.chaoxing.com',
@@ -189,7 +193,9 @@ class _ChaoxingMessagesPageState extends State<ChaoxingMessagesPage> {
   ) async {
     var service = _service;
     if (service == null) {
-      service = widget.createService?.call() ?? ChaoxingMessagesService();
+      service =
+          widget.createService?.call() ??
+          ChaoxingMessagesService(cookies: ref.read(appCookieManagerProvider));
       _service = service;
       try {
         await service.start();
