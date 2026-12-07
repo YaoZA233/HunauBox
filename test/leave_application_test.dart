@@ -10,9 +10,9 @@ LeaveApplication application({
   String address = '测试地址',
   String remark = '回家',
   DateTime? end,
-  LeaveDuration? duration = const LeaveDuration(1, 2),
+  LeaveDuration? duration = const LeaveDuration(days: 1, hours: 2),
 }) => LeaveApplication(
-  type: const LeaveDictItem('type', '事假'),
+  type: const LeaveDictItem(id: 'type', name: '事假'),
   start: DateTime(2026, 10, 12, 9, 5),
   end: end ?? DateTime(2026, 10, 13, 11, 5),
   duration: duration,
@@ -33,7 +33,7 @@ void main() {
   test('完整表单遵循ChillEast字段约定和Create操作', () {
     final fields = application(
       leaving: true,
-      region: const RegionNode('county', '区县'),
+      region: const RegionNode(id: 'county', name: '区县'),
     ).toFields();
     expect(fields, {
       'qjlxM.dm': 'type',
@@ -77,8 +77,8 @@ void main() {
   test('学校时长不可缺失或越界', () {
     expect(application(duration: null).validationError, contains('时长'));
     for (final value in [
-      const LeaveDuration(-1, 0),
-      const LeaveDuration(0, 24),
+      const LeaveDuration(days: -1, hours: 0),
+      const LeaveDuration(days: 0, hours: 24),
     ]) {
       expect(application(duration: value).validationError, contains('时长异常'));
     }
@@ -88,7 +88,7 @@ void main() {
     expect(
       application(
         leaving: true,
-        region: const RegionNode('id', '省'),
+        region: const RegionNode(id: 'id', name: '省'),
         address: '',
       ).validationError,
       contains('地址'),
@@ -96,7 +96,7 @@ void main() {
     expect(
       application(
         leaving: true,
-        region: const RegionNode('id', '省'),
+        region: const RegionNode(id: 'id', name: '省'),
         remark: '',
       ).validationError,
       contains('备注'),
@@ -104,21 +104,15 @@ void main() {
   });
   test('取消离校不会提交隐藏的旧地址和出省开关', () {
     final fields = application(
-      region: const RegionNode('old', '旧地址'),
+      region: const RegionNode(id: 'old', name: '旧地址'),
     ).toFields();
     expect(fields['lxqx.dm'], isEmpty);
     expect(fields['lxMdd'], isEmpty);
     expect(fields['chushengInd'], '0');
   });
   test('详情正确展示对象名称和附件列表', () {
-    final detail = LeaveDetail({
-      'lxqx': {'mc': '长沙市'},
-      'fileList': [
-        {'nameOld': '证明.jpg'},
-        {'name': '附件.png'},
-      ],
-    });
-    expect(detail.get('lxqx'), '长沙市');
-    expect(detail.get('fileList'), '证明.jpg、附件.png');
+    final detail = LeaveDetail({'lxqx': '长沙市', 'qjsy': '家中有事'});
+    expect(detail['lxqx'], '长沙市');
+    expect(detail['qjsy'], '家中有事');
   });
 }

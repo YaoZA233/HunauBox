@@ -16,7 +16,7 @@ class _FakeSunshineGateway extends Fake implements SunshineGateway {
         code: 'auth_failed',
       );
     }
-    return const SunshineStatistics(total: 1, replied: 1, processing: 0);
+    return const SunshineStatistics('1', '0', '1');
   }
 
   @override
@@ -48,24 +48,21 @@ class _FakeSunshineGateway extends Fake implements SunshineGateway {
       );
     }
     return const SunshineFormData(
-      token: 'tok',
-      phone: '13800138000',
-      types: [SunshineOption(id: '1', name: '建议')],
-      departments: [SunshineOption(id: '1', name: '后勤处')],
-      defaultVerifyCode: '1234',
+      SunshineIdentity('20230001', '测试同学', '13800138000', 'test@hunau.edu.cn'),
+      [SunshineDepartment('1', '后勤处')],
     );
   }
 
   @override
   Future<String> submit({
-    required String token,
+    required SunshineIdentity identity,
+    required SunshineDepartment department,
+    required String type,
     required String title,
     required String content,
     required String phone,
-    required String typeId,
-    required String departmentId,
-    required String verifyCode,
-    bool isPublic = true,
+    required String email,
+    required String finishTime,
   }) async {
     writes++;
     if (submitError != null) {

@@ -4,33 +4,49 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:smart_hunan_agri/pages/leave_page.dart';
-import 'package:smart_hunan_agri/services/leave_service.dart';
 
-class FakeLeaveService extends LeaveService {
+class FakeLeaveService extends Fake implements LeaveGateway {
   int typesCalls = 0, submits = 0;
   bool fail = false;
   Completer<List<LeaveDictItem>>? pending;
   @override
   Future<List<LeaveDictItem>> fetchTypes() async {
     typesCalls++;
-    if (fail) throw const LeaveException('学校暂时不可用');
+    if (fail) throw const CampusException('学校暂时不可用');
     if (pending != null) return pending!.future;
-    return [const LeaveDictItem('1', '事假')];
+    return [const LeaveDictItem(id: '1', name: '事假')];
   }
 
   @override
   Future<List<RegionNode>> fetchRegions() async => const [
-    RegionNode('p1', '湖南', [
-      RegionNode('c1', '长沙', [RegionNode('d1', '芙蓉区')]),
-    ]),
-    RegionNode('p2', '湖北', [
-      RegionNode('c2', '武汉', [RegionNode('d2', '洪山区')]),
-    ]),
+    RegionNode(
+      id: 'p1',
+      name: '湖南',
+      children: [
+        RegionNode(
+          id: 'c1',
+          name: '长沙',
+          children: [RegionNode(id: 'd1', name: '芙蓉区')],
+        ),
+      ],
+    ),
+    RegionNode(
+      id: 'p2',
+      name: '湖北',
+      children: [
+        RegionNode(
+          id: 'c2',
+          name: '武汉',
+          children: [RegionNode(id: 'd2', name: '洪山区')],
+        ),
+      ],
+    ),
   ];
   @override
   Future<void> submit({
     required Map<String, String> fields,
-    String? attachmentPath,
+    List<int>? attachmentBytes,
+    String? attachmentFilename,
   }) async {
     submits++;
   }
@@ -139,7 +155,7 @@ void main() {
     );
     await tester.pump();
     await tester.pumpWidget(const MaterialApp(home: SizedBox()));
-    service.pending!.complete([const LeaveDictItem('1', '事假')]);
+    service.pending!.complete([const LeaveDictItem(id: '1', name: '事假')]);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });

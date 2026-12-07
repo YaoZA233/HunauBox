@@ -8,9 +8,8 @@ import 'package:smart_hunan_agri/models/app_constants.dart';
 import 'package:smart_hunan_agri/models/quick_action_item.dart';
 import 'package:smart_hunan_agri/pages/campus_card_bill_page.dart';
 import 'package:smart_hunan_agri/pages/function_page.dart';
-import 'package:smart_hunan_agri/services/campus_card_bill_service.dart';
 
-const bill = CampusCardBill(
+const bill = TransactionRecord(
   merchantName: '校园第二食堂一楼特色餐饮窗口超长商户名称完整显示',
   amount: '-12.50',
   time: '2026-01-01 12:30:00',
@@ -38,32 +37,30 @@ void main() {
   });
 
   testWidgets('进入查询近七天，切换条件清除旧账单，查询提交对应类型', (tester) async {
-    final calls = <CampusCardBillQuery>[];
+    final calls = <({String beginDate, String endDate, String tradeType})>[];
     await tester.pumpWidget(
       MaterialApp(
         home: CampusCardBillPage(
-          loadBills: (query) async {
-            calls.add(query);
+          loadBills: ({
+            required String beginDate,
+            required String endDate,
+            required String tradeType,
+          }) async {
+            calls.add((
+              beginDate: beginDate,
+              endDate: endDate,
+              tradeType: tradeType,
+            ));
             return [bill];
           },
         ),
       ),
     );
     await tester.pumpAndSettle();
-    expect(calls.single.type, CampusCardTradeType.all);
+    expect(calls.single.tradeType, TransactionType.all.value);
     expect(
-      DateTime.utc(
-            calls.single.endDate.year,
-            calls.single.endDate.month,
-            calls.single.endDate.day,
-          )
-          .difference(
-            DateTime.utc(
-              calls.single.beginDate.year,
-              calls.single.beginDate.month,
-              calls.single.beginDate.day,
-            ),
-          )
+      DateTime.parse(calls.single.endDate)
+          .difference(DateTime.parse(calls.single.beginDate))
           .inDays,
       6,
     );
@@ -75,18 +72,22 @@ void main() {
     expect(find.textContaining('条件已修改'), findsOneWidget);
     await tester.tap(find.text('查询账单'));
     await tester.pumpAndSettle();
-    expect(calls.last.type, CampusCardTradeType.recharge);
+    expect(calls.last.tradeType, TransactionType.recharge.value);
     // Actual per-record type takes precedence over the query filter.
     expect(find.text('消费 · 2026-01-01 12:30:00'), findsOneWidget);
   });
 
   testWidgets('加载期间禁止重复查询和修改条件，退出后的结果被忽略', (tester) async {
-    final pending = Completer<List<CampusCardBill>>();
+    final pending = Completer<List<TransactionRecord>>();
     var calls = 0;
     await tester.pumpWidget(
       MaterialApp(
         home: CampusCardBillPage(
-          loadBills: (_) {
+          loadBills: ({
+            required String beginDate,
+            required String endDate,
+            required String tradeType,
+          }) {
             calls++;
             return pending.future;
           },
@@ -114,8 +115,14 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: CampusCardBillPage(
-          loadBills: (_) async {
-            if (calls++ == 0) throw const CampusCardBillException('服务维护，请稍后重试');
+          loadBills: ({
+            required String beginDate,
+            required String endDate,
+            required String tradeType,
+          }) async {
+            if (calls++ == 0) {
+              throw const CampusException('服务维护，请稍后重试');
+            }
             return [];
           },
         ),
@@ -146,7 +153,13 @@ void main() {
             ).copyWith(textScaler: const TextScaler.linear(2)),
             child: child!,
           ),
-          home: CampusCardBillPage(loadBills: (_) async => [bill]),
+          home: CampusCardBillPage(
+            loadBills: ({
+              required String beginDate,
+              required String endDate,
+              required String tradeType,
+            }) async => [bill],
+          ),
         ),
       );
       await tester.pumpAndSettle();

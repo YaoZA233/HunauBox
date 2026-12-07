@@ -84,7 +84,9 @@ class _LeaveApplyPageState extends State<LeaveApplyPage> {
         _type = types.first;
       });
     } catch (e) {
-      if (mounted) setState(() => _loadError = '$e');
+      if (mounted) {
+        setState(() => _loadError = e is CampusException ? e.message : '$e');
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
