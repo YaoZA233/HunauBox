@@ -1,5 +1,7 @@
 # 阳光服务与学工会话修复
 
+> **历史归档提示**：本文为接入 `chilleast_core` 之前的历史修复记录（文中提到的 `SessionCookieManager` 等自研会话实现已下线）。当前统一认证与会话恢复已收口至 `chilleast_core`，详见 [chilleast_core 接入架构说明](chilleast_core_migration.md)。
+
 本次对照用户提供的 `E:/hunau_FlutterProject/otherlib/ChillEast-main` 本地源码，检查统一认证、阳光服务、请假、问卷和学生公寓的实际调用链。
 
 ## 为什么之前仍然掉登录
