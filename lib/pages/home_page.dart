@@ -1,3 +1,4 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
@@ -5,7 +6,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../models/course_model.dart';
 import '../models/timetable_adjustment.dart';
 import '../models/quick_action_item.dart';
 import '../providers/homework_provider.dart';
@@ -18,7 +18,7 @@ import '../services/quick_action_store.dart';
 import '../services/timetable_storage.dart';
 import '../utils/date_calculator.dart';
 import '../utils/ics_parser.dart';
-import '../utils/week_parser.dart';
+
 import '../widgets/login_bottom_sheet.dart';
 import '../widgets/app_motion.dart';
 import '../widgets/app_ui_kit.dart';

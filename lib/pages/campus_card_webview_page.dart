@@ -5,7 +5,7 @@ import '../widgets/campus_loading_mark.dart';
 import '../widgets/campus_progress_bar.dart';
 
 import '../models/app_constants.dart';
-import '../services/campus_card_service.dart';
+import '../providers/campus_api_provider.dart';
 import '../services/app_cookie_manager.dart';
 
 class CampusCardWebViewPage extends ConsumerStatefulWidget {
@@ -29,11 +29,11 @@ class _CampusCardWebViewPageState
   }
 
   Future<String> _prepareSession() async {
-    final service = CampusCardService.instance;
-    if (service.openid == null && await service.authenticate() == null) {
-      throw Exception('校园卡授权失败，请稍后重试');
+    final card = ref.read(campusApiProvider).campusCard;
+    if (card.openid == null) {
+      await card.fetchRechargeInfo();
     }
-    final url = service.getCampusCardHomeUrl();
+    final url = card.getCampusCardHomeUrl();
     await ref
         .read(appCookieManagerProvider)
         .syncMultiDomainCookiesToWebView(url);

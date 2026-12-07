@@ -1,4 +1,5 @@
-import '../models/course_model.dart';
+import 'package:chilleast_core/chilleast_core.dart';
+
 import '../services/app_logger.dart';
 
 class IcsParser {

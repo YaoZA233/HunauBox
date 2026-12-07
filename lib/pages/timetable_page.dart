@@ -1,16 +1,16 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../models/course_model.dart';
 import '../models/timetable_adjustment.dart';
 import '../services/course_notification_service.dart';
 import '../services/timetable_adjustment_service.dart';
 import '../services/timetable_storage.dart';
 import '../utils/date_calculator.dart';
-import '../utils/week_parser.dart';
+
 import '../utils/ics_parser.dart';
 import '../utils/ics_generator.dart';
 import '../widgets/download_timetable_screen.dart';

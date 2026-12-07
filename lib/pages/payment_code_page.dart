@@ -3,9 +3,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../providers/campus_api_provider.dart';
 import '../services/app_logger.dart';
-import '../services/campus_card_service.dart';
 import '../widgets/payment_result_sheet.dart';
 import '../widgets/campus_loading_mark.dart';
 import '../widgets/campus_progress_bar.dart';
@@ -16,17 +17,16 @@ import 'campus_card_bill_page.dart';
 ///
 /// 付款码由校园卡服务端生成，二维码和 paycode 必须定期刷新；页面进入
 /// 后每 60 秒刷新一次，并在前台每 3 秒查询一次支付状态。
-class PaymentCodePage extends StatefulWidget {
+class PaymentCodePage extends ConsumerStatefulWidget {
   const PaymentCodePage({super.key});
 
   @override
-  State<PaymentCodePage> createState() => _PaymentCodePageState();
+  ConsumerState<PaymentCodePage> createState() => _PaymentCodePageState();
 }
 
-class _PaymentCodePageState extends State<PaymentCodePage>
+class _PaymentCodePageState extends ConsumerState<PaymentCodePage>
     with WidgetsBindingObserver {
   final _logger = AppLogger.instance;
-  final _service = CampusCardService.instance;
 
   bool _isLoading = true;
   bool _isRefreshing = false;
@@ -75,18 +75,22 @@ class _PaymentCodePageState extends State<PaymentCodePage>
     }
 
     try {
-      final data = await _service.fetchPaymentCode();
-      final encoded = data['qrBase64']?.toString();
-      final bytes = encoded == null ? null : base64Decode(encoded);
-      if (bytes == null || data['paycode'] == null) {
+      final data = await ref
+          .read(campusApiProvider)
+          .campusCard
+          .fetchPaymentCode();
+      final bytes = data.qrBase64.isEmpty
+          ? null
+          : base64Decode(data.qrBase64);
+      if (bytes == null || data.paycode.isEmpty) {
         throw Exception('解析付款码页面失败');
       }
 
       if (!mounted) return;
       setState(() {
         _qrBytes = bytes;
-        _paycode = data['paycode']?.toString();
-        _userInfo = data['info']?.toString();
+        _paycode = data.paycode;
+        _userInfo = data.info;
         _isLoading = false;
         _error = null;
         _refreshCountdown = 60;
@@ -125,7 +129,10 @@ class _PaymentCodePageState extends State<PaymentCodePage>
     if (paycode == null || _isPolling || !mounted) return;
     _isPolling = true;
     try {
-      final result = await _service.queryOrderStatus(paycode);
+      final result = await ref
+          .read(campusApiProvider)
+          .campusCard
+          .queryOrderStatus(paycode);
       if (!mounted ||
           result['success'] != true ||
           result['resultData'] is! Map) {

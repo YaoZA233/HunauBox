@@ -1,7 +1,7 @@
-import '../models/course_model.dart';
+import 'package:chilleast_core/chilleast_core.dart';
+
 import '../models/timetable_adjustment.dart';
 import '../utils/date_calculator.dart';
-import '../utils/week_parser.dart';
 
 class CourseOccurrence {
   const CourseOccurrence({

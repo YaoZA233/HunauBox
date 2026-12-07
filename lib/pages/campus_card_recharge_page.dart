@@ -1,21 +1,25 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../providers/campus_api_provider.dart';
 import '../services/app_logger.dart';
-import '../services/campus_card_service.dart';
 import '../widgets/campus_card_payment_sheet.dart';
 import '../widgets/campus_loading_mark.dart';
 import 'campus_card_bill_page.dart';
 
-class CampusCardRechargePage extends StatefulWidget {
+class CampusCardRechargePage extends ConsumerStatefulWidget {
   const CampusCardRechargePage({super.key});
 
   @override
-  State<CampusCardRechargePage> createState() => _CampusCardRechargePageState();
+  ConsumerState<CampusCardRechargePage> createState() =>
+      _CampusCardRechargePageState();
 }
 
-class _CampusCardRechargePageState extends State<CampusCardRechargePage> {
+class _CampusCardRechargePageState
+    extends ConsumerState<CampusCardRechargePage> {
   final _logger = AppLogger.instance;
   final TextEditingController _amountController = TextEditingController();
 
@@ -37,26 +41,14 @@ class _CampusCardRechargePageState extends State<CampusCardRechargePage> {
   }
 
   Future<void> _restoreAndRefresh() async {
-    final service = CampusCardService.instance;
-    final cached = service.displayInfo;
+    final card = ref.read(campusApiProvider).campusCard;
+    final cached = card.cachedInfo ?? await card.getStoredCardInfo();
+    if (!mounted) return;
     if (cached != null) {
-      _info = cached;
-      _updatedAt = service.infoUpdatedAt;
-      _isLoading = false;
-    } else {
-      final snapshot = await service.getStoredCardInfo();
-      if (!mounted) return;
-      if (snapshot != null) {
-        setState(() {
-          _info = CampusCardInfo(
-            name: snapshot.data['name'] as String,
-            idserial: snapshot.data['idserial'] as String,
-            balance: snapshot.data['balance'] as String,
-          );
-          _updatedAt = snapshot.updatedAt;
-          _isLoading = false;
-        });
-      }
+      setState(() {
+        _info = cached;
+        _isLoading = false;
+      });
     }
     if (mounted) await _loadInfo();
   }
@@ -76,12 +68,12 @@ class _CampusCardRechargePageState extends State<CampusCardRechargePage> {
       _refreshError = null;
     });
     try {
-      final service = CampusCardService.instance;
-      final info = await service.fetchRechargeInfo();
+      final card = ref.read(campusApiProvider).campusCard;
+      final info = await card.fetchRechargeInfo(forceRefresh: true);
       if (mounted) {
         setState(() {
           _info = info;
-          _updatedAt = service.infoUpdatedAt;
+          _updatedAt = DateTime.now();
           _isLoading = false;
         });
       }

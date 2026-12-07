@@ -7,8 +7,6 @@ import '../providers/campus_api_provider.dart';
 import '../services/app_cookie_manager.dart';
 import '../services/agent_settings_store.dart';
 import '../services/agent_conversation_store.dart';
-import '../services/electricity_service.dart';
-import '../services/campus_card_service.dart';
 import '../services/secure_storage_helper.dart';
 import 'about_page.dart';
 import 'help_feedback_page.dart';
@@ -36,9 +34,9 @@ class ProfilePage extends StatelessWidget {
     final container = ProviderScope.containerOf(context, listen: false);
     final agentSettings = container.read(agentSettingsProvider);
     final conversations = container.read(agentConversationsProvider);
-    await container.read(campusApiProvider).logout(clearCredentials: true);
-    await ElectricityService.instance.clearSession();
-    await CampusCardService.instance.clearSession();
+    final api = container.read(campusApiProvider);
+    await api.logout(clearCredentials: true);
+    await api.campusCard.clearSession();
     try {
       await agentSettings.clear();
     } catch (_) {
@@ -55,8 +53,7 @@ class ProfilePage extends StatelessWidget {
       }
     }
     await storage.clearAll();
-    await ElectricityService.instance.clearSavedRoom();
-    await ElectricityService.instance.clearSavedRoom(slot: 1);
+    await container.read(campusApiProvider).electricity.clearAllSavedRooms();
     try {
       await container.read(appCookieManagerProvider).clearAllCookies();
     } catch (_) {}

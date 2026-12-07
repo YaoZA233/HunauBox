@@ -1,13 +1,15 @@
 import 'dart:async';
 
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/app_constants.dart';
+import '../providers/campus_api_provider.dart';
 import '../services/app_logger.dart';
-import '../services/campus_card_service.dart';
 import 'campus_loading_mark.dart';
 
 const String kAlipaySvg =
@@ -15,7 +17,7 @@ const String kAlipaySvg =
 const String kWechatSvg =
     '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M8.691 2.188C3.891 2.188 0 5.478 0 9.53c0 2.212 1.17 4.203 3.002 5.55l-.39 1.48c-.07.29.24.52.49.36l2.035-1.114a10.16 10.16 0 0 0 4.265.255c-.858-2.525.405-5.32 2.964-6.494 1.706-.782 3.65-.77 5.342-.036C16.89 5.568 13.143 2.188 8.691 2.188zm-2.42 4.095a1.048 1.048 0 1 1 0 2.096 1.048 1.048 0 0 1 0-2.096zm5.234 0a1.048 1.048 0 1 1 0 2.096 1.048 1.048 0 0 1 0-2.096zm3.834 4.544c-3.993 0-7.23 2.742-7.23 6.124 0 1.843.975 3.502 2.502 4.625l-.325 1.233c-.058.24.2.43.41.3l1.735-.985c.74.202 1.52.312 2.321.312 3.993 0 7.23-2.742 7.23-6.124 0-3.382-3.237-6.124-7.23-6.124zm-2.016 3.41a.873.873 0 1 1 0 1.746.873.873 0 0 1 0-1.746zm4.362 0a.873.873 0 1 1 0 1.746.873.873 0 0 1 0-1.746z"/></svg>''';
 
-class CampusCardPaymentSheet extends StatefulWidget {
+class CampusCardPaymentSheet extends ConsumerStatefulWidget {
   const CampusCardPaymentSheet({
     super.key,
     required this.amount,
@@ -34,10 +36,11 @@ class CampusCardPaymentSheet extends StatefulWidget {
   final Future<void> Function()? onCardRechargeSuccess;
 
   @override
-  State<CampusCardPaymentSheet> createState() => _CampusCardPaymentSheetState();
+  ConsumerState<CampusCardPaymentSheet> createState() =>
+      _CampusCardPaymentSheetState();
 }
 
-class _CampusCardPaymentSheetState extends State<CampusCardPaymentSheet>
+class _CampusCardPaymentSheetState extends ConsumerState<CampusCardPaymentSheet>
     with WidgetsBindingObserver {
   final _logger = AppLogger.instance;
 
@@ -96,13 +99,13 @@ class _CampusCardPaymentSheetState extends State<CampusCardPaymentSheet>
     });
 
     try {
-      final service = CampusCardService.instance;
+      final card = ref.read(campusApiProvider).campusCard;
       final amount = double.parse(widget.amount);
       if (_isWeChat) {
-        final order = await service.createWeChatOrder(amount);
+        final order = await card.createWeChatOrder(amount);
         if (!mounted) return;
         _weChatOrder = order;
-        final deepLink = await service.getWeChatDeepLink(order.mwebUrl);
+        final deepLink = await card.getWeChatDeepLink(order.mwebUrl);
         if (!mounted) return;
         final launched = deepLink != null
             ? await _launchExternal(Uri.parse(deepLink), '微信 H5 支付')
@@ -110,7 +113,7 @@ class _CampusCardPaymentSheetState extends State<CampusCardPaymentSheet>
         _needsWeChatWebViewFallback = !launched;
         _startPollingWeChatStatus();
       } else {
-        _htmlForm = await service.getAlipayForm(amount);
+        _htmlForm = await card.getAlipayForm(amount);
       }
       if (mounted) setState(() {});
     } catch (e) {
@@ -148,8 +151,8 @@ class _CampusCardPaymentSheetState extends State<CampusCardPaymentSheet>
     _statusCheckInFlight = true;
     if (isManual && mounted) setState(() => _isCheckingResult = true);
     try {
-      final service = CampusCardService.instance;
-      final result = await service.queryWeChatPayStatus(
+      final card = ref.read(campusApiProvider).campusCard;
+      final result = await card.queryWeChatPayStatus(
         partnerjourno: order.partnerjourno,
         returnurl: order.returnurl,
       );
@@ -202,7 +205,10 @@ class _CampusCardPaymentSheetState extends State<CampusCardPaymentSheet>
   Future<bool> _cardBalanceIncreased() async {
     final oldBalance = double.tryParse(widget.info.balance);
     if (oldBalance == null) return false;
-    final info = await CampusCardService.instance.fetchRechargeInfo();
+    final info = await ref
+        .read(campusApiProvider)
+        .campusCard
+        .fetchRechargeInfo(forceRefresh: true);
     final newBalance = double.tryParse(info.balance);
     return newBalance != null && newBalance > oldBalance;
   }
@@ -223,7 +229,10 @@ class _CampusCardPaymentSheetState extends State<CampusCardPaymentSheet>
           _isPaying = false;
         });
       }
-      CampusCardService.instance.fetchRechargeInfo();
+      ref
+          .read(campusApiProvider)
+          .campusCard
+          .fetchRechargeInfo(forceRefresh: true);
       return;
     }
 
@@ -242,7 +251,10 @@ class _CampusCardPaymentSheetState extends State<CampusCardPaymentSheet>
           _isSuccess = true;
         });
       }
-      CampusCardService.instance.fetchRechargeInfo();
+      ref
+          .read(campusApiProvider)
+          .campusCard
+          .fetchRechargeInfo(forceRefresh: true);
     } catch (e) {
       _logger.e('校园卡到账后的电费充值失败: $e');
       if (mounted) {

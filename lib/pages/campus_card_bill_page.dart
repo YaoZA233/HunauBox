@@ -1,22 +1,30 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
-import '../models/campus_card_bill.dart';
-import '../services/campus_card_bill_service.dart';
+import '../providers/campus_api_provider.dart';
 import '../widgets/campus_loading_mark.dart';
 
-class CampusCardBillPage extends StatefulWidget {
+class CampusCardBillPage extends ConsumerStatefulWidget {
   const CampusCardBillPage({super.key, this.loadBills});
-  final Future<List<CampusCardBill>> Function(CampusCardBillQuery)? loadBills;
+  final Future<List<TransactionRecord>> Function({
+    required String beginDate,
+    required String endDate,
+    required String tradeType,
+  })?
+  loadBills;
 
   @override
-  State<CampusCardBillPage> createState() => _CampusCardBillPageState();
+  ConsumerState<CampusCardBillPage> createState() => _CampusCardBillPageState();
 }
 
-class _CampusCardBillPageState extends State<CampusCardBillPage> {
+class _CampusCardBillPageState extends ConsumerState<CampusCardBillPage> {
+  static final DateFormat _dateFmt = DateFormat('yyyy-MM-dd');
   late DateTime _begin;
   late DateTime _end;
-  CampusCardTradeType _type = CampusCardTradeType.all;
-  List<CampusCardBill> _records = [];
+  TransactionType _type = TransactionType.all;
+  List<TransactionRecord> _records = [];
   bool _loading = false;
   bool _queried = false;
   String? _error;
@@ -29,14 +37,20 @@ class _CampusCardBillPageState extends State<CampusCardBillPage> {
     _query();
   }
 
+  String? _validateDates() {
+    final begin = DateTime.utc(_begin.year, _begin.month, _begin.day);
+    final end = DateTime.utc(_end.year, _end.month, _end.day);
+    final now = DateTime.now();
+    final today = DateTime.utc(now.year, now.month, now.day);
+    if (begin.isAfter(end)) return '开始日期不能晚于结束日期';
+    if (end.isAfter(today)) return '结束日期不能超过今天';
+    if (end.difference(begin).inDays > 89) return '查询跨度不能超过 90 天';
+    return null;
+  }
+
   Future<void> _query() async {
     if (_loading) return;
-    final query = CampusCardBillQuery(
-      beginDate: _begin,
-      endDate: _end,
-      type: _type,
-    );
-    final validation = query.validate();
+    final validation = _validateDates();
     setState(() {
       _error = validation;
       _queried = true;
@@ -45,9 +59,14 @@ class _CampusCardBillPageState extends State<CampusCardBillPage> {
     });
     if (validation != null) return;
     try {
+      final beginStr = _dateFmt.format(_begin);
+      final endStr = _dateFmt.format(_end);
       final records =
-          await (widget.loadBills ?? CampusCardBillService.instance.query)(
-            query,
+          await (widget.loadBills ??
+              ref.read(campusApiProvider).transactions.queryTransactions)(
+            beginDate: beginStr,
+            endDate: endStr,
+            tradeType: _type.value,
           );
       if (!mounted) return;
       setState(() {
@@ -58,9 +77,7 @@ class _CampusCardBillPageState extends State<CampusCardBillPage> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = error is CampusCardBillException
-            ? error.message
-            : '账单加载失败，请稍后重试';
+        _error = error is CampusException ? error.message : '账单加载失败，请稍后重试';
       });
     }
   }
@@ -202,7 +219,7 @@ class _CampusCardBillPageState extends State<CampusCardBillPage> {
           spacing: 7,
           runSpacing: 2,
           children: [
-            for (final type in CampusCardTradeType.values)
+            for (final type in TransactionType.values)
               ChoiceChip(
                 label: Text(type.label),
                 selected: _type == type,
@@ -258,20 +275,20 @@ class _CampusCardBillPageState extends State<CampusCardBillPage> {
 
 class _BillRow extends StatelessWidget {
   const _BillRow({required this.record, required this.fallback});
-  final CampusCardBill record;
-  final CampusCardTradeType fallback;
+  final TransactionRecord record;
+  final TransactionType fallback;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final type = CampusCardTradeType.values
+    final type = TransactionType.values
         .where(
-          (t) => t != CampusCardTradeType.all && t.value == record.tradeType,
+          (t) => t != TransactionType.all && t.value == record.tradeType,
         )
         .firstOrNull;
     final label =
         type?.label ??
-        (fallback == CampusCardTradeType.all ? '交易' : fallback.label);
+        (fallback == TransactionType.all ? '交易' : fallback.label);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 14),
       child: Column(
@@ -352,7 +369,7 @@ class _DateSelector extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      CampusCardBillQuery.formatDate(date),
+                      _CampusCardBillPageState._dateFmt.format(date),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.w600),
