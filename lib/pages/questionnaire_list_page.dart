@@ -1,7 +1,8 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../models/questionnaire_models.dart';
-import '../services/questionnaire_service.dart';
+import '../providers/campus_api_provider.dart';
 import '../widgets/campus_loading_mark.dart';
 import '../widgets/campus_progress_bar.dart';
 import '../widgets/login_bottom_sheet.dart';
@@ -25,16 +26,18 @@ enum QuestionnaireFilter {
   };
 }
 
-class QuestionnaireListPage extends StatefulWidget {
+class QuestionnaireListPage extends ConsumerStatefulWidget {
   const QuestionnaireListPage({super.key, this.service});
-  final QuestionnaireService? service;
+  final QuestionnaireGateway? service;
 
   @override
-  State<QuestionnaireListPage> createState() => _QuestionnaireListPageState();
+  ConsumerState<QuestionnaireListPage> createState() =>
+      _QuestionnaireListPageState();
 }
 
-class _QuestionnaireListPageState extends State<QuestionnaireListPage> {
-  late final QuestionnaireService _service;
+class _QuestionnaireListPageState
+    extends ConsumerState<QuestionnaireListPage> {
+  late final QuestionnaireGateway _service;
   List<QuestionnaireItem> _items = [];
   bool _loading = false;
   String? _error;
@@ -43,7 +46,7 @@ class _QuestionnaireListPageState extends State<QuestionnaireListPage> {
   @override
   void initState() {
     super.initState();
-    _service = widget.service ?? QuestionnaireService();
+    _service = widget.service ?? ref.read(campusApiProvider).questionnaire;
     _load();
   }
 

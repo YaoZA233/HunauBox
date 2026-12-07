@@ -1,19 +1,21 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
-import '../models/repair_models.dart';
-import '../services/repair_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../providers/campus_api_provider.dart';
 import '../widgets/campus_loading_mark.dart';
 import 'repair_form_page.dart';
 export 'repair_form_page.dart';
 
-class RepairPage extends StatefulWidget {
-  final RepairService? service;
+class RepairPage extends ConsumerStatefulWidget {
+  final RepairGateway? service;
   const RepairPage({super.key, this.service});
   @override
-  State<RepairPage> createState() => _RepairPageState();
+  ConsumerState<RepairPage> createState() => _RepairPageState();
 }
 
-class _RepairPageState extends State<RepairPage> {
-  late final service = widget.service ?? RepairService();
+class _RepairPageState extends ConsumerState<RepairPage> {
+  late final RepairGateway service =
+      widget.service ?? ref.read(campusApiProvider).repair;
   late Future<List<RepairOrder>> future;
   bool ongoing = true;
   @override
@@ -103,19 +105,23 @@ class _RepairPageState extends State<RepairPage> {
           children: [
             Text('选择报修类型', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 10),
-            ...RepairService.catalogs.map(
-              (item) => Card(
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: item.color.withValues(alpha: .14),
-                    child: Icon(item.icon, color: item.color),
+            ...RepairCatalogs.catalogs.map(
+              (item) {
+                final color = _catalogColor(item.id);
+                final icon = _catalogIcon(item.id);
+                return Card(
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: color.withValues(alpha: .14),
+                      child: Icon(icon, color: color),
+                    ),
+                    title: Text(item.title),
+                    subtitle: Text(item.subtitle),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.pop(context, item),
                   ),
-                  title: Text(item.title),
-                  subtitle: Text(item.subtitle),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => Navigator.pop(context, item),
-                ),
-              ),
+                );
+              },
             ),
           ],
         ),
@@ -136,6 +142,22 @@ class _RepairPageState extends State<RepairPage> {
       }
     }
   }
+
+  Color _catalogColor(String id) => switch (id) {
+    '5bbbaf0a-b7b7-11eb-b305-4bcc6b2984af' => Colors.orange,
+    'b4435ca0-99f6-11ec-bf7a-177427586306' => Colors.blue,
+    'f11e3e78-9ace-11ec-9f07-f7b2f4ca88d7' => Colors.teal,
+    'ffa62964-9539-11ec-a409-0f7763ad71f7' => Colors.indigo,
+    _ => Theme.of(context).colorScheme.primary,
+  };
+
+  IconData _catalogIcon(String id) => switch (id) {
+    '5bbbaf0a-b7b7-11eb-b305-4bcc6b2984af' => Icons.home_repair_service_rounded,
+    'b4435ca0-99f6-11ec-bf7a-177427586306' => Icons.wifi_rounded,
+    'f11e3e78-9ace-11ec-9f07-f7b2f4ca88d7' => Icons.credit_card_rounded,
+    'ffa62964-9539-11ec-a409-0f7763ad71f7' => Icons.devices_other_rounded,
+    _ => Icons.build_rounded,
+  };
 
   Widget _header(ColorScheme c) => Container(
     padding: const EdgeInsets.all(20),
@@ -208,7 +230,7 @@ class _RepairPageState extends State<RepairPage> {
 
 class RepairDetailPage extends StatefulWidget {
   final RepairOrder order;
-  final RepairService service;
+  final RepairGateway service;
   const RepairDetailPage({
     super.key,
     required this.order,
@@ -223,7 +245,7 @@ class _RepairDetailPageState extends State<RepairDetailPage> {
   @override
   void initState() {
     super.initState();
-    _future = widget.service.fetchDetail(widget.order);
+    _future = widget.service.fetchOrderDetail(widget.order);
   }
 
   @override
@@ -248,7 +270,9 @@ class _RepairDetailPageState extends State<RepairDetailPage> {
                     TextButton(
                       onPressed: () => setState(
                         () =>
-                            _future = widget.service.fetchDetail(widget.order),
+                            _future = widget.service.fetchOrderDetail(
+                              widget.order,
+                            ),
                       ),
                       child: const Text('重新加载'),
                     ),

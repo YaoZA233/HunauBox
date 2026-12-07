@@ -1,14 +1,13 @@
 import 'dart:io';
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 import '../widgets/campus_loading_mark.dart';
 import '../widgets/campus_progress_bar.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models/leave_application.dart';
-import '../models/leave_models.dart';
-import '../services/leave_service.dart';
 
 class LeaveApplyPage extends StatefulWidget {
-  final LeaveService service;
+  final LeaveGateway service;
   const LeaveApplyPage({super.key, required this.service});
   @override
   State<LeaveApplyPage> createState() => _LeaveApplyPageState();

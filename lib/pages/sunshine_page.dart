@@ -1,17 +1,19 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
-import '../models/sunshine_models.dart';
-import '../services/sunshine_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../providers/campus_api_provider.dart';
 import '../widgets/campus_loading_mark.dart';
 
-class SunshinePage extends StatefulWidget {
-  final SunshineService? service;
+class SunshinePage extends ConsumerStatefulWidget {
+  final SunshineGateway? service;
   const SunshinePage({super.key, this.service});
   @override
-  State<SunshinePage> createState() => _SunshinePageState();
+  ConsumerState<SunshinePage> createState() => _SunshinePageState();
 }
 
-class _SunshinePageState extends State<SunshinePage> {
-  late final service = widget.service ?? SunshineService();
+class _SunshinePageState extends ConsumerState<SunshinePage> {
+  late final SunshineGateway service =
+      widget.service ?? ref.read(campusApiProvider).sunshine;
   late Future<List<SunshineLetter>> future;
   SunshineStatistics? stats;
   @override
@@ -221,7 +223,7 @@ class _SunshinePageState extends State<SunshinePage> {
 }
 
 class SunshineDetailPage extends StatelessWidget {
-  final SunshineService service;
+  final SunshineGateway service;
   final SunshineLetter letter;
   const SunshineDetailPage({
     super.key,
@@ -284,7 +286,7 @@ class SunshineDetailPage extends StatelessWidget {
 }
 
 class SunshineFormPage extends StatefulWidget {
-  final SunshineService service;
+  final SunshineGateway service;
   const SunshineFormPage({super.key, required this.service});
   @override
   State<SunshineFormPage> createState() => _SunshineFormPageState();
