@@ -5,9 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:smart_hunan_agri/models/app_constants.dart';
 import 'package:smart_hunan_agri/pages/xgxt_webview_page.dart';
-import 'package:smart_hunan_agri/services/xgxt_login_service.dart';
+import 'package:chilleast_core/chilleast_core.dart';
 
-class FakeXgxtLogin extends Fake implements XgxtLoginService {
+class FakeXgxtLogin {
   FakeXgxtLogin(this.prepare);
   final Future<bool> Function() prepare;
   int calls = 0;
@@ -75,7 +75,7 @@ void main() {
   testWidgets('浏览器落回 SSO 时自动恢复一次，持续失败有界退出', (tester) async {
     final login = FakeXgxtLogin(() async => true);
     await tester.pumpWidget(
-      MaterialApp(home: XgxtWebViewPage(loginService: login)),
+      MaterialApp(home: XgxtWebViewPage(ensureSession: login.ensureSession, hasValidSession: () async => true)),
     );
     await tester.pumpAndSettle();
     var params = platform.views.last.params;
@@ -99,7 +99,7 @@ void main() {
   testWidgets('WebView 重试方法异常被处理，最多重试三次', (tester) async {
     final login = FakeXgxtLogin(() async => true);
     await tester.pumpWidget(
-      MaterialApp(home: XgxtWebViewPage(loginService: login)),
+      MaterialApp(home: XgxtWebViewPage(ensureSession: login.ensureSession, hasValidSession: () async => true)),
     );
     await tester.pumpAndSettle();
     final params = platform.views.last.params;
@@ -129,7 +129,7 @@ void main() {
     final ready = Completer<bool>();
     final login = FakeXgxtLogin(() => ready.future);
     await tester.pumpWidget(
-      MaterialApp(home: XgxtWebViewPage(loginService: login)),
+      MaterialApp(home: XgxtWebViewPage(ensureSession: login.ensureSession, hasValidSession: () async => true)),
     );
     expect(platform.views, isEmpty);
     ready.complete(true);
@@ -148,7 +148,7 @@ void main() {
   testWidgets('主文档 HTTP 错误不被后续 loadStop 清除，过期浏览器回调在退出后被忽略', (tester) async {
     final login = FakeXgxtLogin(() async => true);
     await tester.pumpWidget(
-      MaterialApp(home: XgxtWebViewPage(loginService: login)),
+      MaterialApp(home: XgxtWebViewPage(ensureSession: login.ensureSession, hasValidSession: () async => true)),
     );
     await tester.pumpAndSettle();
     final params = platform.views.last.params;
@@ -176,10 +176,10 @@ void main() {
 
   testWidgets('服务连接失败显示重新连接，不误导用户重新输入账号密码', (tester) async {
     final login = FakeXgxtLogin(
-      () async => throw const XgxtSessionException('学工服务正在维护'),
+      () async => throw const CampusException('学工服务正在维护'),
     );
     await tester.pumpWidget(
-      MaterialApp(home: XgxtWebViewPage(loginService: login)),
+      MaterialApp(home: XgxtWebViewPage(ensureSession: login.ensureSession, hasValidSession: () async => true)),
     );
     await tester.pumpAndSettle();
     expect(find.text('暂时无法进入学工系统'), findsOneWidget);
@@ -194,7 +194,7 @@ void main() {
   testWidgets('真正未登录时提供登录及自动重试入口', (tester) async {
     final login = FakeXgxtLogin(() async => false);
     await tester.pumpWidget(
-      MaterialApp(home: XgxtWebViewPage(loginService: login)),
+      MaterialApp(home: XgxtWebViewPage(ensureSession: login.ensureSession, hasValidSession: () async => true)),
     );
     await tester.pumpAndSettle();
     expect(find.text('登录后可进入学工系统'), findsOneWidget);
@@ -210,7 +210,7 @@ void main() {
       () => attempt++ == 0 ? old.future : Future.value(false),
     );
     await tester.pumpWidget(
-      MaterialApp(home: XgxtWebViewPage(loginService: login)),
+      MaterialApp(home: XgxtWebViewPage(ensureSession: login.ensureSession, hasValidSession: () async => true)),
     );
     await tester.pump(const Duration(seconds: 61));
     expect(find.textContaining('加载超时'), findsOneWidget);
@@ -228,7 +228,7 @@ void main() {
     final ready = Completer<bool>();
     final login = FakeXgxtLogin(() => ready.future);
     await tester.pumpWidget(
-      MaterialApp(home: XgxtWebViewPage(loginService: login)),
+      MaterialApp(home: XgxtWebViewPage(ensureSession: login.ensureSession, hasValidSession: () async => true)),
     );
     await tester.pump();
     await tester.pumpWidget(const MaterialApp(home: SizedBox()));

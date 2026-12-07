@@ -58,13 +58,13 @@ class ScoreNotifier extends StateNotifier<ScoreState> {
     if (fetchOnCreate) fetchInitialData();
   }
 
-  final Ref _ref;
+  final Ref? _ref;
   final _cache = ScoreCacheStore();
   final Map<String, List<ScoreModel>> _scoresBySemester = {};
   String? _cacheOwner;
   int _requestId = 0;
 
-  ScoreGateway get _scoresGateway => _ref.read(campusApiProvider).scores;
+  ScoreGateway get _scoresGateway => _ref!.read(campusApiProvider).scores;
 
   Future<void> fetchInitialData() async {
     final requestId = ++_requestId;

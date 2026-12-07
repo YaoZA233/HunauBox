@@ -1,8 +1,9 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smart_hunan_agri/models/campus_card_bill.dart';
+
 import 'package:smart_hunan_agri/models/app_constants.dart';
 import 'package:smart_hunan_agri/models/quick_action_item.dart';
 import 'package:smart_hunan_agri/pages/campus_card_bill_page.dart';

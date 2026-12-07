@@ -1,3 +1,4 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -5,7 +6,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_hunan_agri/models/agent_models.dart';
-import 'package:smart_hunan_agri/models/course_model.dart';
+
 import 'package:smart_hunan_agri/services/agent_service.dart';
 import 'package:smart_hunan_agri/services/agent_settings_store.dart';
 import 'package:smart_hunan_agri/services/agent_tool_registry.dart';

@@ -1,3 +1,4 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -7,10 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:smart_hunan_agri/models/campus_card_bill.dart';
-import 'package:smart_hunan_agri/models/electricity_model.dart';
-import 'package:smart_hunan_agri/models/exam_schedule_model.dart';
-import 'package:smart_hunan_agri/models/homework_model.dart';
+
 import 'package:smart_hunan_agri/pages/balance_overview_page.dart';
 import 'package:smart_hunan_agri/pages/electricity_recharge_page.dart';
 import 'package:smart_hunan_agri/providers/homework_provider.dart';

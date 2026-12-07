@@ -1,7 +1,8 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:smart_hunan_agri/models/course_model.dart';
+
 import 'package:smart_hunan_agri/models/timetable_adjustment.dart';
 import 'package:smart_hunan_agri/pages/agent_page.dart';
 import 'package:smart_hunan_agri/pages/timetable_page.dart';

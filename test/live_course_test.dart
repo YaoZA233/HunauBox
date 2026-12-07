@@ -1,8 +1,9 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:smart_hunan_agri/models/course_model.dart';
+
 import 'package:smart_hunan_agri/pages/live_course_page.dart';
 import 'package:smart_hunan_agri/services/course_notification_settings_store.dart';
 import 'package:smart_hunan_agri/services/course_schedule_service.dart';

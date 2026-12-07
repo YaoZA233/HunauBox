@@ -1,3 +1,4 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -6,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart' hide completion;
 import 'package:smart_hunan_agri/models/agent_models.dart';
-import 'package:smart_hunan_agri/models/homework_model.dart';
+
 import 'package:smart_hunan_agri/pages/agent_page.dart';
 import 'package:smart_hunan_agri/pages/agent_settings_page.dart';
 import 'package:smart_hunan_agri/pages/main_navigator.dart';

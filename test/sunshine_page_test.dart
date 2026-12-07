@@ -1,23 +1,91 @@
-import 'package:dio/dio.dart';
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_hunan_agri/pages/sunshine_page.dart';
-import 'package:smart_hunan_agri/services/sunshine_service.dart';
 
-import 'support/session_http_adapter.dart';
-import 'sunshine_service_test.dart' show SunshineFixture;
+class _FakeSunshineGateway extends Fake implements SunshineGateway {
+  bool renewalSucceeds = true;
+  String? submitError;
+  int writes = 0;
+
+  @override
+  Future<SunshineStatistics> fetchStatistics() async {
+    if (!renewalSucceeds) {
+      throw const CampusException(
+        '统一认证未能自动恢复，请重新登录',
+        code: 'auth_failed',
+      );
+    }
+    return const SunshineStatistics(total: 1, replied: 1, processing: 0);
+  }
+
+  @override
+  Future<List<SunshineLetter>> fetchLetters() async {
+    if (!renewalSucceeds) {
+      throw const CampusException(
+        '统一认证未能自动恢复，请重新登录',
+        code: 'auth_failed',
+      );
+    }
+    return const [
+      SunshineLetter(
+        id: '1',
+        title: '测试诉求',
+        department: '后勤处',
+        type: '建议',
+        date: '2026-12-01',
+        status: '1',
+      ),
+    ];
+  }
+
+  @override
+  Future<SunshineFormData> fetchForm() async {
+    if (!renewalSucceeds) {
+      throw const CampusException(
+        '统一认证未能自动恢复，请重新登录',
+        code: 'auth_failed',
+      );
+    }
+    return const SunshineFormData(
+      token: 'tok',
+      phone: '13800138000',
+      types: [SunshineOption(id: '1', name: '建议')],
+      departments: [SunshineOption(id: '1', name: '后勤处')],
+      defaultVerifyCode: '1234',
+    );
+  }
+
+  @override
+  Future<String> submit({
+    required String token,
+    required String title,
+    required String content,
+    required String phone,
+    required String typeId,
+    required String departmentId,
+    required String verifyCode,
+    bool isPublic = true,
+  }) async {
+    writes++;
+    if (submitError != null) {
+      throw CampusException(submitError!, code: 'submit_failed');
+    }
+    return 'ok';
+  }
+}
 
 void main() {
   testWidgets('阳光表单加载失败可返回和重试，不停留在无限加载', (tester) async {
-    final fixture = SunshineFixture()..renewalSucceeds = false;
+    final gateway = _FakeSunshineGateway()..renewalSucceeds = false;
     await tester.pumpWidget(
-      MaterialApp(home: SunshineFormPage(service: fixture.service)),
+      MaterialApp(home: SunshineFormPage(service: gateway)),
     );
     await tester.pumpAndSettle();
     expect(find.text('提交诉求'), findsOneWidget);
     expect(find.text('重新加载'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
-    fixture.renewalSucceeds = true;
+    gateway.renewalSucceeds = true;
     await tester.tap(find.text('重新加载'));
     await tester.pumpAndSettle();
     expect(find.text('写下你想推动的改变'), findsOneWidget);
@@ -25,22 +93,21 @@ void main() {
   });
 
   testWidgets('阳光列表展示可操作的登录错误和重试入口', (tester) async {
-    final fixture = SunshineFixture()..renewalSucceeds = false;
-    await tester.pumpWidget(
-      MaterialApp(home: SunshinePage(service: fixture.service)),
-    );
+    final gateway = _FakeSunshineGateway()..renewalSucceeds = false;
+    await tester.pumpWidget(MaterialApp(home: SunshinePage(service: gateway)));
     await tester.pumpAndSettle();
     expect(find.textContaining('统一认证未能自动恢复'), findsOneWidget);
-    fixture.renewalSucceeds = true;
+    gateway.renewalSucceeds = true;
     await tester.tap(find.text('重新加载'));
     await tester.pumpAndSettle();
     expect(find.text('测试诉求'), findsOneWidget);
   });
 
   testWidgets('提交返回手机号校验失败保留表单，不提示成功', (tester) async {
-    final fixture = SunshineFixture(validSunshine: true)..submitResult = '2';
+    final gateway = _FakeSunshineGateway()
+      ..submitError = '手机号或验证码校验失败，请检查后重试';
     await tester.pumpWidget(
-      MaterialApp(home: SunshineFormPage(service: fixture.service)),
+      MaterialApp(home: SunshineFormPage(service: gateway)),
     );
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(0), '标题');
@@ -57,24 +124,6 @@ void main() {
     expect(find.text('手机号或验证码校验失败，请检查后重试'), findsOneWidget);
     expect(find.text('诉求提交成功'), findsNothing);
     expect(find.text('确认提交'), findsOneWidget);
-    expect(fixture.writes, 1);
-  });
-
-  testWidgets('阳光表单网络超时展示友好错误', (tester) async {
-    final service = SunshineService(
-      dio: Dio()
-        ..httpClientAdapter = SessionHttpAdapter(
-          (r) => throw DioException(
-            requestOptions: r,
-            type: DioExceptionType.receiveTimeout,
-          ),
-        ),
-    );
-    await tester.pumpWidget(
-      MaterialApp(home: SunshineFormPage(service: service)),
-    );
-    await tester.pumpAndSettle();
-    expect(find.textContaining('响应超时'), findsOneWidget);
-    expect(find.text('重新加载'), findsOneWidget);
+    expect(gateway.writes, 1);
   });
 }

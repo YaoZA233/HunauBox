@@ -1,13 +1,13 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smart_hunan_agri/models/score_model.dart';
+
 import 'package:smart_hunan_agri/pages/score_analysis_page.dart';
 
 Map<SemesterModel, List<ScoreModel>> analysisScores() => {
   SemesterModel(
-    value: '2025-2026-2',
-    xq: '2',
+    id: '2025-2026-2',
     name: '2025-2026 学年第二学期（春季学期完整名称）',
   ): [
     ScoreModel(
@@ -19,8 +19,7 @@ Map<SemesterModel, List<ScoreModel>> analysisScores() => {
     ScoreModel(courseName: '暂无成绩', score: '--'),
   ],
   SemesterModel(
-    value: '2024-2025-1',
-    xq: '1',
+    id: '2024-2025-1',
     name: '2024-2025 学年第一学期（秋季学期完整名称）',
   ): [
     ScoreModel(courseName: '高等数学与线性代数综合应用课程完整名称', score: '45', credit: '4'),
