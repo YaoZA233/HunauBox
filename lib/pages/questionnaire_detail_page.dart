@@ -76,7 +76,7 @@ class _QuestionnaireDetailPageState extends State<QuestionnaireDetailPage> {
     } catch (e) {
       if (mounted) {
         setState(
-          () => _error = e is QuestionnaireException
+          () => _error = e is CampusException
               ? e.message
               : '暂时无法读取题目，请检查网络后重试',
         );
@@ -176,7 +176,6 @@ class _QuestionnaireDetailPageState extends State<QuestionnaireDetailPage> {
     });
     try {
       await widget.service.submit(
-        item: widget.item,
         detail: detail,
         answers: Map.of(_answers),
       );
@@ -186,11 +185,11 @@ class _QuestionnaireDetailPageState extends State<QuestionnaireDetailPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _submissionError = e is QuestionnaireException
+        _submissionError = e is CampusException
             ? e.message
             : '提交失败，请检查网络后重试';
         _requiresStatusCheck =
-            e is QuestionnaireException && e.requiresStatusCheck;
+            e is CampusException && e.code == 'submit_uncertain';
       });
     } finally {
       if (mounted) setState(() => _submitting = false);

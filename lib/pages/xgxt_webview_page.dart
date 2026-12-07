@@ -1,24 +1,31 @@
 import 'dart:async';
 import 'dart:collection';
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/app_constants.dart';
-import '../services/xgxt_login_service.dart';
+import '../providers/campus_api_provider.dart';
 import '../services/app_cookie_manager.dart';
 import '../widgets/login_bottom_sheet.dart';
 import '../widgets/campus_loading_mark.dart';
 import '../widgets/campus_progress_bar.dart';
 
-class XgxtWebViewPage extends StatefulWidget {
-  const XgxtWebViewPage({super.key, this.loginService});
-  final XgxtLoginService? loginService;
+class XgxtWebViewPage extends ConsumerStatefulWidget {
+  const XgxtWebViewPage({
+    super.key,
+    this.ensureSession,
+    this.hasValidSession,
+  });
+  final Future<bool> Function()? ensureSession;
+  final Future<bool> Function()? hasValidSession;
 
   @override
-  State<XgxtWebViewPage> createState() => _XgxtWebViewPageState();
+  ConsumerState<XgxtWebViewPage> createState() => _XgxtWebViewPageState();
 }
 
-class _XgxtWebViewPageState extends State<XgxtWebViewPage> {
+class _XgxtWebViewPageState extends ConsumerState<XgxtWebViewPage> {
   double _progress = 0;
   bool _isPreparing = true;
   bool _loginRequired = false;
@@ -34,8 +41,38 @@ class _XgxtWebViewPageState extends State<XgxtWebViewPage> {
   Timer? _retryTimer;
   Future<void>? _preparation;
   int _preparationVersion = 0;
-  late final _loginService = widget.loginService ?? XgxtLoginService();
   bool _completingBrowserLogin = false;
+
+  Future<bool> _ensureXgxtSession() async {
+    if (widget.ensureSession != null) return widget.ensureSession!();
+    try {
+      await ref.read(campusSessionManagerProvider).ensureSubsystemSession(
+            serviceUri: Uri.parse(AppConstants.xgxtBaseUrl),
+            expectedHost: 'xgxt.hunau.edu.cn',
+          );
+      await ref.read(appCookieManagerProvider).replaceWebViewSession([
+        AppConstants.xgxtBaseUrl,
+        AppConstants.xgxtWapUrl,
+        AppConstants.ssoBaseUrl,
+      ]);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> _hasValidXgxtSession() async {
+    if (widget.hasValidSession != null) return widget.hasValidSession!();
+    try {
+      final res = await ref
+          .read(sessionDioProvider)
+          .dio
+          .get<dynamic>(AppConstants.xgxtWapUrl);
+      return res.realUri.host == 'xgxt.hunau.edu.cn';
+    } catch (_) {
+      return false;
+    }
+  }
   bool _normalizedBrowserLanding = false;
   bool _browserRecoveryAttempted = false;
   static const int _loadTimeoutSeconds = 60;
@@ -105,7 +142,7 @@ class _XgxtWebViewPageState extends State<XgxtWebViewPage> {
     });
     _startLoadTimeout();
     try {
-      final valid = await _loginService.ensureSession();
+      final valid = await _ensureXgxtSession();
       if (!mounted || version != _preparationVersion) return;
       _cancelLoadTimeout();
       if (!valid) {
@@ -132,7 +169,7 @@ class _XgxtWebViewPageState extends State<XgxtWebViewPage> {
           _isPreparing = false;
           _sessionUnavailable = true;
           _loginRequired = false;
-          _errorMessage = e is XgxtSessionException
+          _errorMessage = e is CampusException
               ? e.message
               : '学工会话准备失败，请稍后重试';
         });
@@ -312,7 +349,8 @@ class _XgxtWebViewPageState extends State<XgxtWebViewPage> {
                               !_completingBrowserLogin) {
                             _completingBrowserLogin = true;
                             try {
-                              await AppCookieManager()
+                              await ref
+                                  .read(appCookieManagerProvider)
                                   .syncMultiDomainCookiesFromWebView(
                                     url.toString(),
                                   );
@@ -321,8 +359,7 @@ class _XgxtWebViewPageState extends State<XgxtWebViewPage> {
                                       uri.queryParameters.containsKey(
                                         'ticket',
                                       ))) {
-                                final valid = await _loginService
-                                    .hasValidSession();
+                                final valid = await _hasValidXgxtSession();
                                 if (valid &&
                                     mounted &&
                                     controller == _webViewController) {

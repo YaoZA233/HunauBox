@@ -21,10 +21,12 @@ class _EmptyClassroomPageState extends ConsumerState<EmptyClassroomPage> {
   String? _errorMessage;
   List<ClassroomModel> _classrooms = [];
 
-  String? _selectedBuilding;
-  String? _selectedWeek;
-  String? _selectedSection;
-  String? _selectedDay;
+  ClassroomBuilding? _selectedBuilding;
+  ClassroomNode? _selectedNode;
+  DateTime _selectedDate = DateTime.now();
+
+  String _formatDate(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   @override
   void initState() {
@@ -48,13 +50,20 @@ class _EmptyClassroomPageState extends ConsumerState<EmptyClassroomPage> {
         _selectedBuilding = options.buildings.isNotEmpty
             ? options.buildings.first
             : null;
-        _selectedWeek = options.weeks.isNotEmpty ? options.weeks.first : null;
-        _selectedSection = options.sections.isNotEmpty
-            ? options.sections.first
-            : null;
-        _selectedDay = options.days.isNotEmpty
-            ? options.days.first['value']
-            : null;
+        _selectedNode = options.nodes.isNotEmpty ? options.nodes.first : null;
+        final range = options.dateRange;
+        final now = DateUtils.dateOnly(DateTime.now());
+        if (range != null) {
+          if (now.isBefore(range.startDate)) {
+            _selectedDate = range.startDate;
+          } else if (now.isAfter(range.endDate)) {
+            _selectedDate = range.endDate;
+          } else {
+            _selectedDate = now;
+          }
+        } else {
+          _selectedDate = now;
+        }
       });
     } catch (e) {
       if (!mounted) return;
@@ -66,10 +75,7 @@ class _EmptyClassroomPageState extends ConsumerState<EmptyClassroomPage> {
   }
 
   Future<void> _search() async {
-    if (_selectedBuilding == null ||
-        _selectedWeek == null ||
-        _selectedSection == null ||
-        _selectedDay == null) {
+    if (_selectedBuilding == null || _selectedNode == null) {
       return;
     }
 
@@ -79,12 +85,14 @@ class _EmptyClassroomPageState extends ConsumerState<EmptyClassroomPage> {
     });
 
     try {
-      final results = await ref.read(campusApiProvider).classrooms.queryClassrooms(
-        building: _selectedBuilding!,
-        week: _selectedWeek!,
-        jc: _selectedSection!,
-        day: _selectedDay!,
-      );
+      final results = await ref
+          .read(campusApiProvider)
+          .classrooms
+          .queryClassrooms(
+            date: _formatDate(_selectedDate),
+            nodeId: _selectedNode!.nodeId,
+            buildingId: _selectedBuilding!.buildingId,
+          );
 
       if (!mounted) return;
       setState(() {
@@ -194,69 +202,92 @@ class _EmptyClassroomPageState extends ConsumerState<EmptyClassroomPage> {
               Expanded(
                 child: _buildDropdownField(
                   label: '教学楼',
-                  items: options.buildings,
-                  value: _selectedBuilding,
+                  items: options.buildings.map((b) => b.buildingName).toList(),
+                  value: _selectedBuilding?.buildingName,
                   onChanged: _searching
                       ? null
-                      : (value) =>
-                            _updateSelection(() => _selectedBuilding = value),
+                      : (name) {
+                          final matched = options.buildings
+                              .where((b) => b.buildingName == name)
+                              .firstOrNull;
+                          _updateSelection(() => _selectedBuilding = matched);
+                        },
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: _buildDropdownField(
-                  label: '周次',
-                  items: options.weeks,
-                  value: _selectedWeek,
+                  label: '节次',
+                  items: options.nodes.map((n) => n.nodeName).toList(),
+                  value: _selectedNode?.nodeName,
                   onChanged: _searching
                       ? null
-                      : (value) =>
-                            _updateSelection(() => _selectedWeek = value),
+                      : (name) {
+                          final matched = options.nodes
+                              .where((n) => n.nodeName == name)
+                              .firstOrNull;
+                          _updateSelection(() => _selectedNode = matched);
+                        },
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          Row(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: _buildDropdownField(
-                  label: '节次',
-                  items: options.sections,
-                  value: _selectedSection,
-                  onChanged: _searching
-                      ? null
-                      : (value) =>
-                            _updateSelection(() => _selectedSection = value),
+              Text(
+                '日期',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _buildDropdownField(
-                  label: '星期',
-                  items: options.days
-                      .map((e) => e['label'] ?? '')
-                      .where((value) => value.isNotEmpty)
-                      .toList(),
-                  value: _selectedDay == null
-                      ? null
-                      : options.days.firstWhere(
-                          (item) => item['value'] == _selectedDay,
-                          orElse: () => options.days.first,
-                        )['label'],
-                  onChanged: _searching
-                      ? null
-                      : (label) {
-                          final matched = options.days
-                              .cast<Map<String, String>>()
-                              .firstWhere(
-                                (item) => item['label'] == label,
-                                orElse: () => options.days.first,
-                              );
-                          _updateSelection(
-                            () => _selectedDay = matched['value'],
-                          );
-                        },
+              const SizedBox(height: 8),
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: _searching
+                    ? null
+                    : () async {
+                        final range = options.dateRange;
+                        final first = range?.startDate ?? DateTime(2020);
+                        final last = range?.endDate ?? DateTime(2035);
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: _selectedDate,
+                          firstDate: first,
+                          lastDate: last,
+                        );
+                        if (picked != null) {
+                          _updateSelection(() => _selectedDate = picked);
+                        }
+                      },
+                child: InputDecorator(
+                  decoration: InputDecoration(
+                    isDense: true,
+                    filled: true,
+                    fillColor: colors.surface,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: colors.outlineVariant),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: colors.outlineVariant),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(_formatDate(_selectedDate)),
+                      Icon(
+                        Icons.calendar_today_rounded,
+                        size: 16,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],

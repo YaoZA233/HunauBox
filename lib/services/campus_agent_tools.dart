@@ -1,31 +1,19 @@
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../models/course_model.dart';
-import '../models/homework_model.dart';
-import '../models/score_model.dart';
 import '../models/timetable_adjustment.dart';
 import '../models/agent_models.dart';
+import '../providers/campus_api_provider.dart';
 import '../providers/homework_provider.dart';
 import '../providers/chaoxing_course_provider.dart';
+import '../widgets/questionnaire_widgets.dart';
 import '../models/chaoxing_course.dart';
 import 'chaoxing_messages_service.dart';
 import '../utils/date_calculator.dart';
-import '../utils/week_parser.dart';
 import 'agent_tool_registry.dart';
-import 'app_cookie_manager.dart';
 import 'auth_guard.dart';
-import 'campus_card_service.dart';
-import 'classroom_service.dart';
-import 'electricity_service.dart';
-import 'notice_service.dart';
-import 'questionnaire_service.dart';
-import 'score_service.dart';
 import 'secure_storage_helper.dart';
-import 'timetable_service.dart';
 import 'timetable_storage.dart';
-import 'sunshine_service.dart';
-import 'leave_service.dart';
-import 'repair_service.dart';
 
 const agentServiceLabels = <String, String>{
   'timetable': '课表',
@@ -384,7 +372,11 @@ AgentToolRegistry buildCampusAgentTools(
     '查询本地课表，支持今日、周次、星期、课程关键词；没有数据时提醒同步。',
     (a, ctx) async {
       if (a['forceRefresh'] == true) {
-        await TimetableService().downloadAndSaveTimetable();
+        final synced = await ref
+            .read(campusApiProvider)
+            .timetable
+            .fetchSemesterTimetable();
+        await TimetableStorage().saveSyncedTimetable(synced);
       }
       ctx.checkActive();
       final storage = TimetableStorage();
@@ -817,8 +809,10 @@ AgentToolRegistry buildCampusAgentTools(
     '查询通知',
     '读取最近一页校园通知，可用标题关键词筛选，不会标记已读。',
     (a, ctx) async {
-      await AppCookieManager().initialize();
-      final result = await NoticeService().fetchMessageList();
+      final result = await ref
+          .read(campusApiProvider)
+          .notices
+          .fetchMessageList();
       final key = (a['keyword'] as String? ?? '').toLowerCase();
       return {
         'hasMore': result.hasMore,
@@ -847,14 +841,21 @@ AgentToolRegistry buildCampusAgentTools(
     '查询成绩',
     '查询当前学期成绩，或提供教务 semesterId 查询指定学期。',
     (a, ctx) async {
-      final result = await ScoreService.instance.fetchScores(
-        xn: a['semesterId'] as String?,
-      );
+      final scoresGateway = ref.read(campusApiProvider).scores;
+      final semesters = await scoresGateway.fetchSemesterList();
+      final requestedId = a['semesterId'] as String?;
+      final targetSemester =
+          (requestedId != null && requestedId.isNotEmpty)
+              ? requestedId
+              : (semesters.where((s) => s.isActive).firstOrNull?.value ??
+                    semesters.firstOrNull?.value ??
+                    '');
+      final scores = await scoresGateway.fetchScores(semester: targetSemester);
       return {
-        'semesters': (result['semesters'] as List<SemesterModel>)
+        'semesters': semesters
             .map((s) => {'semesterId': s.value, 'name': s.name})
             .toList(),
-        'scores': (result['scores'] as List<ScoreModel>)
+        'scores': scores
             .map(
               (s) => {
                 'courseName': s.courseName,
@@ -869,7 +870,10 @@ AgentToolRegistry buildCampusAgentTools(
   );
 
   add('query_campus_card', '查询校园卡余额', '查询校园卡余额，只读，不创建充值订单。', (a, ctx) async {
-    final info = await CampusCardService.instance.fetchRechargeInfo();
+    final info = await ref
+        .read(campusApiProvider)
+        .campusCard
+        .fetchRechargeInfo(forceRefresh: true);
     return {'balance': info.balance, 'unit': '元'};
   });
 
@@ -878,7 +882,7 @@ AgentToolRegistry buildCampusAgentTools(
     '查询电费余额',
     '查询电费页面记住的宿舍余额；未选择宿舍时要求用户先在电费页面选择。不会充值扣款。',
     (a, ctx) async {
-      final service = ElectricityService.instance;
+      final service = ref.read(campusApiProvider).electricity;
       final room = await service.getSavedRoom();
       if (room == null) throw const AgentException('请先在电费页面选择并记住宿舍');
       final info = await service.getBalance(
@@ -899,7 +903,7 @@ AgentToolRegistry buildCampusAgentTools(
     a,
     ctx,
   ) async {
-    final list = await QuestionnaireService().fetchList();
+    final list = await ref.read(campusApiProvider).questionnaire.fetchList();
     return {
       'questionnaires': list
           .take(60)
@@ -920,7 +924,7 @@ AgentToolRegistry buildCampusAgentTools(
     '查询问卷题目',
     '根据问卷 ID 查询题目，不提供自动提交；填写请打开学工问卷页面。',
     (a, ctx) async {
-      final service = QuestionnaireService();
+      final service = ref.read(campusApiProvider).questionnaire;
       final list = await service.fetchList();
       final match = list.where((q) => q.dm == a['id']).toList();
       if (match.isEmpty) throw const AgentException('未找到问卷，请刷新列表');
@@ -950,12 +954,29 @@ AgentToolRegistry buildCampusAgentTools(
     '查询空教室选项',
     '查询学校支持的楼栋名称和空教室筛选条件。楼栋不明确时先调用此工具，让用户选择。',
     (a, ctx) async {
-      final options = await ClassroomService.instance.fetchOptions();
+      final options = await ref
+          .read(campusApiProvider)
+          .classrooms
+          .fetchOptions();
       return {
-        'buildings': options.buildings,
-        'sections': options.sections,
-        'weeks': options.weeks,
-        'days': options.days,
+        'buildings': options.buildings
+            .map((b) => {'id': b.buildingId, 'name': b.buildingName})
+            .toList(),
+        'nodes': options.nodes
+            .map((n) => {'id': n.nodeId, 'name': n.nodeName})
+            .toList(),
+        'dateRange': options.dateRange == null
+            ? null
+            : {
+                'startDate': options.dateRange!.startDate
+                    .toIso8601String()
+                    .split('T')
+                    .first,
+                'endDate': options.dateRange!.endDate
+                    .toIso8601String()
+                    .split('T')
+                    .first,
+              },
       };
     },
   );
@@ -963,14 +984,16 @@ AgentToolRegistry buildCampusAgentTools(
   add(
     'query_empty_classrooms',
     '查询空教室',
-    '按楼栋、教学周、星期和大节查询空教室，必须明确所有条件。',
+    '按日期、节次 ID 和教学楼 ID 查询空教室。',
     (a, ctx) async {
-      final list = await ClassroomService.instance.queryClassrooms(
-        building: a['building'] as String,
-        week: '${a['week']}',
-        jc: agentClassroomSectionCode(a['section'] as int),
-        day: '${a['dayOfWeek']}',
-      );
+      final list = await ref
+          .read(campusApiProvider)
+          .classrooms
+          .queryClassrooms(
+            date: a['date'] as String,
+            nodeId: a['nodeId'] as String,
+            buildingId: (a['buildingId'] as String?) ?? '',
+          );
       return {
         'classrooms': list
             .take(100)
@@ -979,12 +1002,11 @@ AgentToolRegistry buildCampusAgentTools(
       };
     },
     properties: {
-      'building': str,
-      'week': {'type': 'integer', 'minimum': 1, 'maximum': 30},
-      'dayOfWeek': {'type': 'integer', 'minimum': 1, 'maximum': 7},
-      'section': {'type': 'integer', 'minimum': 1, 'maximum': 6},
+      'date': str,
+      'nodeId': str,
+      'buildingId': str,
     },
-    required: ['building', 'week', 'dayOfWeek', 'section'],
+    required: ['date', 'nodeId'],
   );
 
   add(
@@ -992,7 +1014,7 @@ AgentToolRegistry buildCampusAgentTools(
     '查询阳光服务',
     '查询已提交的阳光服务诉求及办理状态，只读，不提交诉求。',
     (a, ctx) async {
-      final items = await SunshineService().fetchLetters();
+      final items = await ref.read(campusApiProvider).sunshine.fetchLetters();
       final keyword = (a['keyword'] as String? ?? '').trim().toLowerCase();
       final filtered = items.where(
         (item) =>
@@ -1022,7 +1044,7 @@ AgentToolRegistry buildCampusAgentTools(
   );
 
   add('query_leave', '查询请假申请', '查询请假申请记录和审核状态，只读，不提交或撤销。', (a, ctx) async {
-    final items = await LeaveService().fetchList();
+    final items = await ref.read(campusApiProvider).leave.fetchList();
     final keyword = (a['keyword'] as String? ?? '').trim().toLowerCase();
     final filtered = items.where(
       (item) =>
@@ -1055,9 +1077,10 @@ AgentToolRegistry buildCampusAgentTools(
     '查询报修工单',
     '查询报修平台工单，只读，不创建或取消工单。',
     (a, ctx) async {
-      final orders = await RepairService().fetchOrders(
-        ongoing: a['ongoing'] != false,
-      );
+      final orders = await ref
+          .read(campusApiProvider)
+          .repair
+          .fetchOrders(ongoing: a['ongoing'] != false);
       final keyword = (a['keyword'] as String? ?? '').trim().toLowerCase();
       final filtered = orders.where(
         (item) =>

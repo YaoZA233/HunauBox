@@ -45,7 +45,10 @@ class _NoticeDetailScreenState extends ConsumerState<NoticeDetailScreen> {
         });
 
         await ref.read(noticeProvider.notifier).markAsRead(widget.noticeId);
-        await _noticeService.setNoticeRead(widget.noticeId);
+        await ref
+            .read(campusApiProvider)
+            .notices
+            .setNoticeRead(widget.noticeId);
       }
     } catch (e) {
       if (mounted) {

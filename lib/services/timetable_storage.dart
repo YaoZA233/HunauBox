@@ -194,10 +194,18 @@ class TimetableStorage {
 
   /// Atomically persists a synced [TimetableFetchResult] and reschedules
   /// course notifications.
-  Future<void> saveSyncedTimetable(TimetableFetchResult result) async {
+  Future<void> saveSyncedTimetable(
+    TimetableFetchResult result, {
+    String? semester,
+  }) async {
+    final firstWeekMonday = result.firstWeekMonday;
+    if (firstWeekMonday == null) {
+      throw Exception('移动教务未返回本学期日期，暂时无法生成课表');
+    }
+    final resolvedSemester = semester ?? _inferSemesterId(firstWeekMonday);
     final icsContent = IcsGenerator.generate(
       result.courses,
-      result.firstWeekMonday,
+      firstWeekMonday,
     );
     final previousIcs = await readTimetable();
     final previousMetadata = await readMetadata();
@@ -209,8 +217,8 @@ class TimetableStorage {
       await saveCourseList(result.courses);
       await deleteAdjustments();
       await saveMetadata(
-        semester: result.semester,
-        firstWeekMonday: result.firstWeekMonday,
+        semester: resolvedSemester,
+        firstWeekMonday: firstWeekMonday,
       );
     } catch (_) {
       try {
@@ -246,5 +254,17 @@ class TimetableStorage {
     } catch (e) {
       AppLogger.instance.w('课表同步成功，但课程通知重排失败: $e');
     }
+  }
+
+  static String _inferSemesterId(DateTime firstWeekMonday) {
+    final year = firstWeekMonday.year;
+    final month = firstWeekMonday.month;
+    if (month >= 8) {
+      return '$year-${year + 1}-1';
+    }
+    if (month <= 1) {
+      return '${year - 1}-$year-1';
+    }
+    return '${year - 1}-$year-2';
   }
 }

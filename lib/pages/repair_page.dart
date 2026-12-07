@@ -21,7 +21,7 @@ class _RepairPageState extends ConsumerState<RepairPage> {
   @override
   void initState() {
     super.initState();
-    future = service.fetchOrders();
+    future = service.fetchOrders(ongoing: true);
   }
 
   @override
@@ -137,7 +137,7 @@ class _RepairPageState extends ConsumerState<RepairPage> {
       if (changed == true && mounted) {
         setState(() {
           ongoing = true;
-          future = service.fetchOrders();
+          future = service.fetchOrders(ongoing: true);
         });
       }
     }

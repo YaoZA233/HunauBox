@@ -143,13 +143,15 @@ class _DownloadTimetableScreenState
         },
       );
       if (mounted) setState(() => _status = '正在保存课表…');
-      await TimetableStorage().saveSyncedTimetable(result);
+      final storage = TimetableStorage();
+      await storage.saveSyncedTimetable(result);
+      final meta = await storage.readMetadata();
       if (!mounted) return;
       Navigator.of(context).pop(
         TimetableImportResult(
           courses: result.courses,
-          firstWeekMonday: result.firstWeekMonday,
-          semester: result.semester,
+          firstWeekMonday: result.firstWeekMonday!,
+          semester: meta?['semester']?.toString() ?? '',
         ),
       );
     } catch (e) {

@@ -73,7 +73,7 @@ class _QuestionnaireListPageState
     } catch (e) {
       if (mounted) {
         setState(
-          () => _error = e is QuestionnaireException
+          () => _error = e is CampusException
               ? e.message
               : '暂时无法加载问卷，请检查网络后重试',
         );

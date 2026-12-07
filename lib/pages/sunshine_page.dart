@@ -436,7 +436,7 @@ class _SunshineFormPageState extends State<SunshineFormPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(e is SunshineException ? e.message : '连接失败，请稍后重试'),
+            content: Text(e is CampusException ? e.message : '连接失败，请稍后重试'),
           ),
         );
       }
@@ -458,8 +458,8 @@ class _SunshineLoadError extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            error is SunshineException
-                ? (error as SunshineException).message
+            error is CampusException
+                ? (error as CampusException).message
                 : '阳光服务连接失败，请稍后重试',
             textAlign: TextAlign.center,
           ),

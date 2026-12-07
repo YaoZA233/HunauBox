@@ -190,7 +190,9 @@ class ExamNotifier extends StateNotifier<AsyncValue<List<ExamScheduleModel>>> {
     final updated = [...current, newItem]
         .where((e) => ExamStorage.isUpcomingOrToday(e))
         .toList();
-    updated.sort((a, b) => a.time.compareTo(b.time));
+    updated.sort(
+      (a, b) => (a.time ?? DateTime(9999)).compareTo(b.time ?? DateTime(9999)),
+    );
 
     await _ref.read(examStorageProvider).saveExamList(updated);
     state = AsyncValue.data(updated);

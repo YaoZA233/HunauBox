@@ -232,7 +232,7 @@ class _LeaveDetailPageState extends State<LeaveDetailPage> {
           }
           final detail = s.data!;
           String value(String key, [String fallback = '']) {
-            final v = detail.get(key);
+            final v = detail[key];
             return v.isEmpty ? fallback : v;
           }
 

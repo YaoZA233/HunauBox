@@ -183,7 +183,7 @@ class _PaymentCodePageState extends ConsumerState<PaymentCodePage>
   }
 
   String _balanceText() {
-    final info = _service.cachedInfo;
+    final info = ref.read(campusApiProvider).campusCard.cachedInfo;
     if (info != null && info.balance.isNotEmpty) return info.balance;
     final text = _userInfo;
     if (text == null) return '0.00';

@@ -340,7 +340,6 @@ class _ElectricityRechargePageState
         roomName: _selectedRoom!.name,
         mertype: _selectedRoom!.mertype,
         amount: amount.toDouble(),
-        roomSlot: widget.roomSlot,
       );
 
       if (mounted) {
@@ -438,7 +437,6 @@ class _ElectricityRechargePageState
             roomName: room.name,
             mertype: room.mertype,
             amount: amount.toDouble(),
-            roomSlot: widget.roomSlot,
           );
           if (!success) throw Exception('电费充值失败');
         },

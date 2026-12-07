@@ -174,7 +174,7 @@ class NoticeNotifier extends StateNotifier<NoticeState> {
     state = state.copyWith(
       messages: state.messages.map((m) {
         if (m.idCode == idCode || m.uuid == idCode) {
-          return m.copyWith(isRead: true, hasRedDot: false);
+          return _markMessageRead(m);
         }
         return m;
       }).toList(),
@@ -185,10 +185,23 @@ class NoticeNotifier extends StateNotifier<NoticeState> {
   MessageModel _applyReadOverride(MessageModel message) {
     if (_readOverrides.contains(message.idCode) ||
         _readOverrides.contains(message.uuid)) {
-      return message.copyWith(isRead: true, hasRedDot: false);
+      return _markMessageRead(message);
     }
     return message;
   }
+
+  MessageModel _markMessageRead(MessageModel m) => MessageModel(
+    idCode: m.idCode,
+    title: m.title,
+    content: m.content,
+    createrName: m.createrName,
+    sendTime: m.sendTime,
+    isRead: true,
+    hasRedDot: false,
+    countAll: m.countAll,
+    countRead: m.countRead,
+    uuid: m.uuid,
+  );
 
   Future<void> _persistReadOverrides() async {
     final owner = _readOwner ?? await _cache.account();
