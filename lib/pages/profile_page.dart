@@ -230,24 +230,27 @@ class _ProfileMenuItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
 
-    return ListTile(
-      leading: Icon(icon, color: colors.onSurfaceVariant, size: 22),
-      title: Text(
-        title,
-        style: TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w500,
-          color: colors.onSurface,
+    return Material(
+      type: MaterialType.transparency,
+      child: ListTile(
+        leading: Icon(icon, color: colors.onSurfaceVariant, size: 22),
+        title: Text(
+          title,
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w500,
+            color: colors.onSurface,
+          ),
         ),
+        trailing: Icon(
+          Icons.chevron_right_rounded,
+          size: 20,
+          color: colors.onSurfaceVariant,
+        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 3),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        onTap: onTap,
       ),
-      trailing: Icon(
-        Icons.chevron_right_rounded,
-        size: 20,
-        color: colors.onSurfaceVariant,
-      ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 3),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      onTap: onTap,
     );
   }
 }
