@@ -23,6 +23,23 @@ class PhysicalFitnessMetric {
   final String unit;
   final String score;
   final String level;
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'value': value,
+    'unit': unit,
+    'score': score,
+    'level': level,
+  };
+
+  factory PhysicalFitnessMetric.fromJson(Map<String, dynamic> json) =>
+      PhysicalFitnessMetric(
+        name: json['name']?.toString() ?? '',
+        value: json['value']?.toString() ?? '',
+        unit: json['unit']?.toString() ?? '',
+        score: json['score']?.toString() ?? '',
+        level: json['level']?.toString() ?? '',
+      );
 }
 
 class PhysicalFitnessYearOption {
@@ -30,6 +47,14 @@ class PhysicalFitnessYearOption {
 
   final String value;
   final String label;
+
+  Map<String, dynamic> toJson() => {'value': value, 'label': label};
+
+  factory PhysicalFitnessYearOption.fromJson(Map<String, dynamic> json) =>
+      PhysicalFitnessYearOption(
+        value: json['value']?.toString() ?? '',
+        label: json['label']?.toString() ?? '',
+      );
 }
 
 class PhysicalFitnessYearResult {
@@ -48,6 +73,31 @@ class PhysicalFitnessYearResult {
   final String totalScore;
   final String level;
   final List<PhysicalFitnessMetric> metrics;
+
+  Map<String, dynamic> toJson() => {
+    'yearLabel': yearLabel,
+    'standardScore': standardScore,
+    'bonusScore': bonusScore,
+    'totalScore': totalScore,
+    'level': level,
+    'metrics': metrics.map((m) => m.toJson()).toList(),
+  };
+
+  factory PhysicalFitnessYearResult.fromJson(Map<String, dynamic> json) =>
+      PhysicalFitnessYearResult(
+        yearLabel: json['yearLabel']?.toString() ?? '',
+        standardScore: json['standardScore']?.toString() ?? '--',
+        bonusScore: json['bonusScore']?.toString() ?? '--',
+        totalScore: json['totalScore']?.toString() ?? '--',
+        level: json['level']?.toString() ?? '',
+        metrics: (json['metrics'] as List? ?? [])
+            .whereType<Map>()
+            .map(
+              (m) =>
+                  PhysicalFitnessMetric.fromJson(Map<String, dynamic>.from(m)),
+            )
+            .toList(),
+      );
 }
 
 class PhysicalFitnessResult {
@@ -62,10 +112,132 @@ class PhysicalFitnessResult {
   final String message;
   final List<PhysicalFitnessYearResult> years;
   final List<PhysicalFitnessYearOption> yearOptions;
+
+  PhysicalFitnessYearResult? yearFor(String value) {
+    final option = yearOptions
+        .where((entry) => entry.value == value)
+        .firstOrNull;
+    final year = _academicYear(option?.label ?? value) ?? _academicYear(value);
+    if (year == null) return null;
+    final exact = years
+        .where((entry) => entry.yearLabel == (option?.label ?? value))
+        .firstOrNull;
+    if (exact != null) return exact;
+    return years
+        .where((entry) => _academicYear(entry.yearLabel) == year)
+        .firstOrNull;
+  }
+
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    'message': message,
+    'years': years.map((y) => y.toJson()).toList(),
+    'yearOptions': yearOptions.map((o) => o.toJson()).toList(),
+  };
+
+  factory PhysicalFitnessResult.fromJson(
+    Map<String, dynamic> json,
+  ) => PhysicalFitnessResult(
+    title: json['title']?.toString() ?? '体测成绩',
+    message: json['message']?.toString() ?? '',
+    years: (json['years'] as List? ?? [])
+        .whereType<Map>()
+        .map(
+          (y) =>
+              PhysicalFitnessYearResult.fromJson(Map<String, dynamic>.from(y)),
+        )
+        .toList(),
+    yearOptions: (json['yearOptions'] as List? ?? [])
+        .whereType<Map>()
+        .map(
+          (o) =>
+              PhysicalFitnessYearOption.fromJson(Map<String, dynamic>.from(o)),
+        )
+        .toList(),
+  );
+}
+
+class FitnessPortalOption {
+  const FitnessPortalOption({required this.value, required this.label});
+
+  final String value;
+  final String label;
+}
+
+class FitnessPortalField {
+  const FitnessPortalField({
+    required this.name,
+    required this.label,
+    required this.type,
+    required this.value,
+    this.required = false,
+    this.checked = false,
+    this.options = const [],
+  });
+
+  final String name;
+  final String label;
+  final String type;
+  final String value;
+  final bool required;
+  final bool checked;
+  final List<FitnessPortalOption> options;
+}
+
+class FitnessPortalForm {
+  const FitnessPortalForm({
+    required this.action,
+    required this.method,
+    required this.fields,
+    required this.hiddenFields,
+    required this.submitLabel,
+  });
+
+  final String action;
+  final String method;
+  final List<FitnessPortalField> fields;
+  final Map<String, String> hiddenFields;
+  final String submitLabel;
+}
+
+class FitnessPortalLink {
+  const FitnessPortalLink({required this.label, required this.url});
+
+  final String label;
+  final String url;
+}
+
+class FitnessPortalTable {
+  const FitnessPortalTable({required this.headers, required this.rows});
+
+  final List<String> headers;
+  final List<List<String>> rows;
+}
+
+class FitnessPortalDocument {
+  const FitnessPortalDocument({
+    required this.title,
+    required this.summary,
+    required this.links,
+    required this.forms,
+    required this.tables,
+  });
+
+  final String title;
+  final String summary;
+  final List<FitnessPortalLink> links;
+  final List<FitnessPortalForm> forms;
+  final List<FitnessPortalTable> tables;
 }
 
 class _PhysicalFitnessTable {
-  const _PhysicalFitnessTable({required this.headers, required this.rows});
+  const _PhysicalFitnessTable({
+    required this.headers,
+    required this.rows,
+    required this.caption,
+  });
+
+  final String caption;
 
   final List<String> headers;
   final List<List<String>> rows;
@@ -74,8 +246,9 @@ class _PhysicalFitnessTable {
 class PhysicalFitnessService {
   PhysicalFitnessService({Dio? dio}) : _dio = dio ?? Dio() {
     _dio.interceptors.add(CookieManager(_cookies));
-    _dio.options.connectTimeout = const Duration(seconds: 15);
-    _dio.options.receiveTimeout = const Duration(seconds: 20);
+    _dio.options.connectTimeout = const Duration(seconds: 10);
+    _dio.options.receiveTimeout = const Duration(seconds: 12);
+    _dio.options.sendTimeout = const Duration(seconds: 10);
   }
 
   static const _base = 'http://ndtzcs.hunau.edu.cn';
@@ -85,6 +258,11 @@ class PhysicalFitnessService {
   String? _stuNo;
   String? _schoolId;
   List<PhysicalFitnessYearOption> _yearOptions = const [];
+  List<PhysicalFitnessYearResult> _defaultScores = const [];
+  List<PhysicalFitnessYearResult>? _officialHistory;
+  ({Uri uri, String method, Map<String, String> fields})? _historyRequest;
+
+  bool get hasActiveSession => _stuNo?.isNotEmpty == true;
 
   Future<Uint8List> fetchCaptcha() async {
     await _dio.get<List<int>>(
@@ -166,32 +344,610 @@ class PhysicalFitnessService {
       ),
     );
     final document = html_parser.parse(_decode(page.data ?? const []));
+    _officialHistory = null;
+    _historyRequest = null;
+    _stuNo = studentId.trim();
+    _schoolId = null;
     _rememberSessionFields(document);
     final scoreDocument = await _findScoreDocument(document);
     final resultDocument = scoreDocument ?? document;
     _yearOptions = _extractYearOptions(resultDocument);
     if (_yearOptions.isEmpty) _yearOptions = _extractYearOptions(document);
-    return _buildResult(resultDocument, title: '体测成绩');
+    final currentResult = _buildResult(
+      resultDocument,
+      title: '体测成绩',
+      requestedYear: _selectedScoreYear(resultDocument)?.label,
+    );
+    _defaultScores = currentResult.years;
+    final yearsByLabel = <String, PhysicalFitnessYearResult>{
+      for (final year in currentResult.years) year.yearLabel: year,
+    };
+
+    _historyRequest =
+        _historyNavigation(resultDocument) ?? _historyNavigation(document);
+    if (_historyRequest != null) {
+      try {
+        for (final year in await _loadOfficialHistory()) {
+          final previousKey = yearsByLabel.keys
+              .where(
+                (key) => _academicYear(key) == _academicYear(year.yearLabel),
+              )
+              .firstOrNull;
+          if (previousKey != null &&
+              currentResult.years.any(
+                (entry) => entry.yearLabel == previousKey,
+              )) {
+            yearsByLabel.remove(previousKey);
+          }
+          yearsByLabel[year.yearLabel] = year;
+        }
+      } on DioException {
+        // A history failure should not hide the default scores. Retry on demand.
+      } on FormatException {
+        // The same session may still have returned a usable default score page.
+      }
+    } else {
+      for (final option in _yearOptions) {
+        if (currentResult.yearFor(option.value) != null) continue;
+        try {
+          final historical = await _loadHistoricalScore(option.value);
+          for (final year in historical.years) {
+            yearsByLabel[year.yearLabel] = year;
+          }
+        } on DioException {
+          continue;
+        }
+      }
+    }
+
+    final years = yearsByLabel.values.toList()
+      ..sort((a, b) => b.yearLabel.compareTo(a.yearLabel));
+    return PhysicalFitnessResult(
+      title: currentResult.title,
+      message: currentResult.message,
+      years: years,
+      yearOptions: _resolvedYearOptions(years),
+    );
   }
 
   Future<PhysicalFitnessResult> loadYear(String year) async {
     if (_stuNo == null || _stuNo!.isEmpty) {
       throw Exception('体测查询会话已失效，请返回重新登录');
     }
-    final document = await _requestScoreDocument(year: year);
-    if (document == null) throw Exception('学校系统没有返回该学年的成绩');
-    return _buildResult(document, title: '体测成绩');
+    if (_historyRequest == null) return _loadHistoricalScore(year);
+    final history = await _loadOfficialHistory();
+    final label =
+        _yearOptions.where((item) => item.value == year).firstOrNull?.label ??
+        year;
+    final target = _academicYear(label);
+    final exact = history.where((item) => item.yearLabel == label).toList();
+    final list = exact.isNotEmpty
+        ? exact
+        : history
+              .where((item) => _academicYear(item.yearLabel) == target)
+              .toList();
+    return PhysicalFitnessResult(
+      title: '体测成绩',
+      message: list.isEmpty ? '学校历年成绩中没有该学年的记录' : '',
+      years: list,
+      yearOptions: _resolvedYearOptions(history),
+    );
+  }
+
+  ({Uri uri, String method, Map<String, String> fields})? _historyNavigation(
+    dom.Document document,
+  ) {
+    for (final element in document.querySelectorAll(
+      'form[action], a[href], [onclick], [data-href]',
+    )) {
+      final uri = _navigationUri(element);
+      if (uri?.path != '/spQuery' ||
+          uri?.queryParameters['method'] != 'scoreTotal')
+        continue;
+      final form = element.localName == 'form' ? element : null;
+      if (form == null) {
+        return (uri: uri!, method: 'GET', fields: const {});
+      }
+      final fields = <String, String>{
+        for (final input in form.querySelectorAll('input[type=hidden][name]'))
+          input.attributes['name']!: input.attributes['value'] ?? '',
+      };
+      return (
+        uri: uri!,
+        method: form.attributes['method']?.toUpperCase() == 'POST'
+            ? 'POST'
+            : 'GET',
+        fields: fields,
+      );
+    }
+    return null;
+  }
+
+  Uri? _navigationUri(dom.Element element) {
+    final direct =
+        element.attributes['action'] ??
+        element.attributes['href'] ??
+        element.attributes['data-href'];
+    final script = element.attributes['onclick'] ?? direct ?? '';
+    final staticLink =
+        direct != null &&
+        !direct.startsWith('#') &&
+        !direct.toLowerCase().startsWith('javascript:');
+    final raw = staticLink
+        ? direct
+        : RegExp(
+            r'''["']([^"']*spQuery\?[^"']+)["']''',
+            caseSensitive: false,
+          ).firstMatch(script)?.group(1);
+    if (raw == null || raw.trim().isEmpty) return null;
+    final base = Uri.parse(_base);
+    final uri = base.resolve(raw.trim().replaceAll('&amp;', '&'));
+    if (uri.host != base.host ||
+        uri.userInfo.isNotEmpty ||
+        (uri.scheme != 'http' && uri.scheme != 'https'))
+      return null;
+    return uri;
+  }
+
+  Future<dom.Document> _getHistoryDocument(
+    Uri uri, {
+    String method = 'GET',
+    Map<String, String> fields = const {},
+  }) async {
+    final response = await _dio.request<List<int>>(
+      uri.toString(),
+      queryParameters: method == 'GET' && fields.isNotEmpty ? fields : null,
+      data: method == 'POST' ? fields : null,
+      options: Options(
+        method: method,
+        responseType: ResponseType.bytes,
+        contentType: method == 'POST'
+            ? Headers.formUrlEncodedContentType
+            : null,
+        headers: {
+          'Referer': '$_base/spQuery?method=healthscore',
+          'User-Agent': _userAgent,
+        },
+      ),
+    );
+    return html_parser.parse(_decode(response.data ?? const []));
+  }
+
+  Future<List<PhysicalFitnessYearResult>> _loadOfficialHistory() async {
+    if (_officialHistory != null) return _officialHistory!;
+    final request = _historyRequest!;
+    final document = await _getHistoryDocument(
+      request.uri,
+      method: request.method,
+      fields: request.fields,
+    );
+    final results = <PhysicalFitnessYearResult>[];
+    var foundTable = false;
+    for (final table in document.querySelectorAll('table')) {
+      final headings = table.querySelectorAll('th').map(_cellText).toList();
+      int column(List<String> labels) => headings.indexWhere(labels.contains);
+      final yearIndex = column(const ['学年', '学年学期', '测试年度']);
+      final scoreIndex = column(const ['得分', '总分', '成绩', '学年总分']);
+      if (yearIndex < 0 || scoreIndex < 0) continue;
+      foundTable = true;
+      final bonusIndex = column(const ['加分', '附加分']);
+      final levelIndex = column(const ['等级']);
+      final detailIndex = column(const ['详情']);
+      for (final row in table.querySelectorAll('tbody > tr')) {
+        final cells = row.children
+            .where((cell) => cell.localName == 'td')
+            .toList();
+        String cellAt(int i) =>
+            i >= 0 && i < cells.length ? _cellText(cells[i]) : '';
+        final label = cellAt(yearIndex);
+        if (_academicYear(label) == null) continue;
+        final score = cellAt(scoreIndex);
+        if (score.isEmpty) continue;
+        var metrics = const <PhysicalFitnessMetric>[];
+        var standardScore = '--';
+        if (detailIndex >= 0 && detailIndex < cells.length) {
+          final detail = cells[detailIndex].querySelector(
+            'a[href], [onclick], [data-href]',
+          );
+          final uri = detail == null ? null : _navigationUri(detail);
+          final method = uri?.queryParameters['method']?.toLowerCase();
+          if (uri?.path == '/spQuery' &&
+              method != null &&
+              method != 'scoretotal' &&
+              (method.contains('score') || method.contains('detail'))) {
+            try {
+              final detailDocument = await _getHistoryDocument(uri!);
+              final result = _buildResult(
+                detailDocument,
+                title: '体测成绩',
+                requestedYear: label,
+              );
+              final matched = result.years
+                  .where(
+                    (year) =>
+                        _academicYear(year.yearLabel) == _academicYear(label),
+                  )
+                  .firstOrNull;
+              final anonymous = result.years.singleOrNull;
+              final detailResult =
+                  matched ?? (anonymous?.yearLabel == '本学年' ? anonymous : null);
+              if (detailResult != null) {
+                metrics = detailResult.metrics;
+                standardScore = detailResult.standardScore;
+              }
+            } on DioException {
+              // The historical summary is still available if a detail request fails.
+            }
+          }
+        }
+        results.add(
+          PhysicalFitnessYearResult(
+            yearLabel: label,
+            standardScore: standardScore,
+            bonusScore: cellAt(bonusIndex).isEmpty ? '--' : cellAt(bonusIndex),
+            totalScore: score,
+            level: cellAt(levelIndex),
+            metrics: metrics,
+          ),
+        );
+      }
+    }
+    if (!foundTable) throw const FormatException('学校系统未返回历年成绩表');
+    return _officialHistory = results;
+  }
+
+  Future<PhysicalFitnessResult> _loadHistoricalScore(String year) async {
+    final option = _yearOptions
+        .where((entry) => entry.value == year)
+        .firstOrNull;
+    final label = option?.label ?? year;
+    final target = _academicYear(label) ?? _academicYear(year);
+    if (target == null) throw ArgumentError('无效的体测学年');
+    PhysicalFitnessYearResult? match;
+    await _requestScoreDocument(
+      year: year,
+      accepts: (document) {
+        final responseYear = _selectedScoreYear(document);
+        final selected =
+            responseYear?.value == year ||
+            _academicYear(responseYear?.label ?? '') == target;
+        final result = _buildResult(
+          document,
+          title: '体测成绩',
+          requestedYear: selected ? label : null,
+        );
+        match = result.years
+            .where((entry) => _academicYear(entry.yearLabel) == target)
+            .firstOrNull;
+        if (match != null) return true;
+        // The school can ignore an unsupported year and repeat its default result.
+        // Never label an anonymous response from an unlisted year as historical data.
+        final anonymous = result.years.singleOrNull;
+        if (option != null &&
+            responseYear == null &&
+            anonymous != null &&
+            _academicYear(anonymous.yearLabel) == null &&
+            _defaultScores.isNotEmpty &&
+            !_defaultScores.any((entry) => _sameScores(entry, anonymous))) {
+          match = _withYearLabel(anonymous, label);
+        }
+        return match != null;
+      },
+    );
+    final years = [if (match != null) match!];
+    return PhysicalFitnessResult(
+      title: '体测成绩',
+      message: match == null ? '$label 暂无可核对的体测成绩' : '',
+      years: years,
+      yearOptions: _resolvedYearOptions(years),
+    );
+  }
+
+  static bool _sameScores(
+    PhysicalFitnessYearResult a,
+    PhysicalFitnessYearResult b,
+  ) {
+    Map<String, dynamic> values(PhysicalFitnessYearResult result) =>
+        result.toJson()..remove('yearLabel');
+    return jsonEncode(values(a)) == jsonEncode(values(b));
+  }
+
+  Future<FitnessPortalDocument> loadPortalMenu() {
+    if (_stuNo?.isNotEmpty != true) {
+      throw Exception('体测登录会话已失效，请重新验证后进入体测服务');
+    }
+    return openPortalLink('/weixin/main.jsp');
+  }
+
+  Future<FitnessPortalDocument> openPortalLink(String rawUrl) async {
+    final uri = Uri.parse(_base).resolve(rawUrl);
+    if (uri.host != Uri.parse(_base).host ||
+        (uri.scheme != 'http' && uri.scheme != 'https')) {
+      throw ArgumentError.value(rawUrl, 'rawUrl', '只允许访问体测系统站内地址');
+    }
+    final response = await _dio.get<List<int>>(
+      uri.toString(),
+      options: Options(
+        responseType: ResponseType.bytes,
+        headers: {
+          'Referer': '$_base/weixin/main.jsp',
+          'User-Agent': _userAgent,
+        },
+      ),
+    );
+    if (response.statusCode != 200 || response.data == null) {
+      throw Exception('体测服务页面加载失败（HTTP ${response.statusCode}）');
+    }
+    return _parsePortalDocument(html_parser.parse(_decode(response.data!)));
+  }
+
+  Future<FitnessPortalDocument> submitPortalForm({
+    required String action,
+    required String method,
+    required Map<String, String> values,
+  }) async {
+    final uri = Uri.parse(_base).resolve(action);
+    if (uri.host != Uri.parse(_base).host) {
+      throw ArgumentError.value(action, 'action', '只允许提交到体测系统站内地址');
+    }
+    final response = await _dio.request<List<int>>(
+      uri.toString(),
+      queryParameters: method.toUpperCase() == 'GET' ? values : null,
+      data: method.toUpperCase() == 'GET' ? null : values,
+      options: Options(
+        method: method.toUpperCase() == 'GET' ? 'GET' : 'POST',
+        responseType: ResponseType.bytes,
+        contentType: Headers.formUrlEncodedContentType,
+        headers: {
+          'Referer': '$_base/weixin/main.jsp',
+          'User-Agent': _userAgent,
+        },
+      ),
+    );
+    if (response.statusCode != 200 || response.data == null) {
+      throw Exception('体测服务提交失败（HTTP ${response.statusCode}）');
+    }
+    final content = _decode(response.data!).trim();
+    if (content.startsWith('{')) {
+      try {
+        final decoded = jsonDecode(content);
+        if (decoded is Map) {
+          final payload = Map<String, dynamic>.from(decoded);
+          final code = payload['retcode']?.toString();
+          final success = payload['success'] == true || code == '000000';
+          final message =
+              (payload['message'] ?? payload['msg'] ?? payload['detailMsg'])
+                  ?.toString()
+                  .trim();
+          if (message?.isNotEmpty == true) {
+            return FitnessPortalDocument(
+              title: success ? '操作完成' : '提交失败',
+              summary: message!,
+              links: const [],
+              forms: const [],
+              tables: const [],
+            );
+          }
+        }
+      } on FormatException {
+        // The server may return a page fragment that starts with a brace.
+      }
+    }
+    return _parsePortalDocument(html_parser.parse(content));
+  }
+
+  Future<void> logout() async {
+    try {
+      await _dio.get<List<int>>(
+        '$_base/wxlogin',
+        queryParameters: const {'method': 'logout'},
+        options: Options(
+          responseType: ResponseType.bytes,
+          headers: {'User-Agent': _userAgent},
+        ),
+      );
+    } finally {
+      await _cookies.deleteAll();
+      _stuNo = null;
+      _schoolId = null;
+      _yearOptions = const [];
+      _defaultScores = const [];
+      _officialHistory = null;
+      _historyRequest = null;
+    }
+  }
+
+  FitnessPortalDocument _parsePortalDocument(dom.Document document) {
+    final title = document.querySelector('title')?.text.trim();
+    final links = <FitnessPortalLink>[];
+    final seenLinks = <String>{};
+    for (final element in document.querySelectorAll(
+      'a[href], a[onclick], button[onclick], [data-href]',
+    )) {
+      final label = element.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+      var href =
+          element.attributes['href']?.trim() ??
+          element.attributes['data-href']?.trim() ??
+          '';
+      if (href.isEmpty || href.startsWith('javascript:')) {
+        final script = element.attributes['onclick'] ?? '';
+        final match = RegExp(
+          r'''['"]((?:https?://|/)[^'"]+)['"]''',
+          caseSensitive: false,
+        ).firstMatch(script);
+        if (match != null) href = match.group(1)!;
+      }
+      if (label.isEmpty || href.isEmpty || href.startsWith('javascript:')) {
+        continue;
+      }
+      final uri = Uri.parse(_base).resolve(href);
+      if (uri.host == Uri.parse(_base).host && seenLinks.add(uri.toString())) {
+        links.add(FitnessPortalLink(label: label, url: uri.toString()));
+      }
+    }
+
+    final forms = <FitnessPortalForm>[];
+    for (final form in document.querySelectorAll('form')) {
+      final hidden = <String, String>{};
+      final fields = <FitnessPortalField>[];
+      final radioNames = <String>{};
+      for (final element in form.querySelectorAll(
+        'input[name], select[name], textarea[name]',
+      )) {
+        final name = element.attributes['name']?.trim() ?? '';
+        if (name.isEmpty) continue;
+        final type = (element.attributes['type'] ?? element.localName ?? 'text')
+            .toLowerCase();
+        if (type == 'hidden') {
+          hidden[name] = element.attributes['value'] ?? '';
+          continue;
+        }
+        if (type == 'submit' || type == 'button' || type == 'reset') continue;
+        if (type == 'radio' && !radioNames.add(name)) continue;
+        final id = element.attributes['id'];
+        final label =
+            (id == null
+                    ? null
+                    : document.querySelector('label[for="$id"]')?.text)
+                ?.replaceAll(RegExp(r'\s+'), ' ')
+                .trim();
+        final fallbackLabel =
+            element.attributes['aria-label'] ??
+            element.attributes['placeholder'] ??
+            element.parent?.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+        final optionElements = element.localName == 'select'
+            ? element.querySelectorAll('option')
+            : type == 'radio'
+            ? form.querySelectorAll('input[type="radio"][name="$name"]')
+            : const <dom.Element>[];
+        final options = optionElements
+            .map((option) {
+              final optionId = option.attributes['id'];
+              final optionLabel = element.localName == 'select'
+                  ? option.text
+                  : (optionId == null
+                            ? null
+                            : document
+                                  .querySelector('label[for="$optionId"]')
+                                  ?.text) ??
+                        option.parent?.text ??
+                        option.attributes['value'] ??
+                        '';
+              return FitnessPortalOption(
+                value: option.attributes['value'] ?? option.text.trim(),
+                label: optionLabel.replaceAll(RegExp(r'\s+'), ' ').trim(),
+              );
+            })
+            .where((option) => option.label.isNotEmpty)
+            .toList();
+        final selectedOption = optionElements
+            .where(
+              (option) => option.attributes.containsKey(
+                element.localName == 'select' ? 'selected' : 'checked',
+              ),
+            )
+            .firstOrNull;
+        final value =
+            selectedOption?.attributes['value'] ??
+            (element.localName == 'select'
+                ? options.firstOrNull?.value ?? ''
+                : type == 'radio'
+                ? ''
+                : element.attributes['value'] ?? element.text);
+        final required =
+            element.attributes.containsKey('required') ||
+            element.classes.contains('required') ||
+            (type == 'radio' &&
+                optionElements.any(
+                  (option) => option.attributes.containsKey('required'),
+                ));
+        fields.add(
+          FitnessPortalField(
+            name: name,
+            label: label?.isNotEmpty == true
+                ? label!
+                : fallbackLabel?.isNotEmpty == true
+                ? fallbackLabel!
+                : name,
+            type: element.localName == 'select'
+                ? 'select'
+                : type == 'radio'
+                ? 'radio'
+                : type,
+            value: value,
+            required: required,
+            checked: element.attributes.containsKey('checked'),
+            options: options,
+          ),
+        );
+      }
+      final action = form.attributes['action']?.trim() ?? '';
+      final resolvedAction = Uri.parse(_base).resolve(action);
+      if (resolvedAction.host != Uri.parse(_base).host) continue;
+      final submit = form.querySelector(
+        'button[type="submit"], input[type="submit"]',
+      );
+      final submitLabel = (submit?.text ?? submit?.attributes['value'] ?? '')
+          .trim();
+      forms.add(
+        FitnessPortalForm(
+          action: resolvedAction.toString(),
+          method: form.attributes['method'] ?? 'GET',
+          fields: fields,
+          hiddenFields: hidden,
+          submitLabel: submitLabel.isEmpty ? '提交' : submitLabel,
+        ),
+      );
+    }
+
+    final tables = <FitnessPortalTable>[];
+    for (final table in document.querySelectorAll('table')) {
+      final rows = table
+          .querySelectorAll('tr')
+          .map(
+            (row) => row
+                .querySelectorAll('th, td')
+                .map((cell) => cell.text.replaceAll(RegExp(r'\s+'), ' ').trim())
+                .toList(),
+          )
+          .where((row) => row.isNotEmpty && row.any((cell) => cell.isNotEmpty))
+          .toList();
+      if (rows.length > 1) {
+        tables.add(
+          FitnessPortalTable(headers: rows.first, rows: rows.skip(1).toList()),
+        );
+      }
+    }
+
+    final summaryDocument = html_parser.parse(document.body?.innerHtml ?? '');
+    for (final element in summaryDocument.querySelectorAll(
+      'script, style, form, table',
+    )) {
+      element.remove();
+    }
+    final summary =
+        summaryDocument.body?.text.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '';
+    return FitnessPortalDocument(
+      title: title?.isNotEmpty == true ? title! : '体测服务',
+      summary: summary,
+      links: links,
+      forms: forms,
+      tables: tables,
+    );
   }
 
   void _rememberSessionFields(dom.Document document) {
-    _stuNo = document.querySelector('input[name="stuNo"]')?.attributes['value'];
-    _schoolId = document
+    final student = document
+        .querySelector('input[name="stuNo"]')
+        ?.attributes['value'];
+    final school = document
         .querySelector('input[name="schoolid"]')
         ?.attributes['value'];
+    if (student?.isNotEmpty == true) _stuNo = student;
+    if (school?.isNotEmpty == true) _schoolId = school;
   }
 
   Future<dom.Document?> _findScoreDocument(dom.Document root) async {
-    _rememberSessionFields(root);
     final direct = await _requestScoreDocument();
     if (direct != null) return direct;
 
@@ -242,12 +998,13 @@ class PhysicalFitnessService {
     ).allMatches(root.outerHtml)) {
       addCandidate(match.group(1));
     }
-    for (final url in candidates) {
+    for (final url in candidates.take(3)) {
       try {
         final response = await _dio.get<List<int>>(
           url,
           options: Options(
             responseType: ResponseType.bytes,
+            receiveTimeout: const Duration(seconds: 4),
             headers: {
               'Referer': '$_base/wxlogin?method=login',
               'User-Agent': _userAgent,
@@ -264,7 +1021,10 @@ class PhysicalFitnessService {
     return null;
   }
 
-  Future<dom.Document?> _requestScoreDocument({String? year}) async {
+  Future<dom.Document?> _requestScoreDocument({
+    String? year,
+    bool Function(dom.Document)? accepts,
+  }) async {
     final body = <String, String>{
       'method': 'healthscore',
       if (_stuNo?.isNotEmpty == true) 'stuNo': _stuNo!,
@@ -285,7 +1045,9 @@ class PhysicalFitnessService {
     );
     if (response.statusCode == 200 && response.data != null) {
       final document = html_parser.parse(_decode(response.data!));
-      if (_extractTables(document).isNotEmpty) return document;
+      if (accepts?.call(document) ?? _extractTables(document).isNotEmpty) {
+        return document;
+      }
     }
     if (year != null && year.isNotEmpty) {
       final retry = await _dio.post<List<int>>(
@@ -306,7 +1068,9 @@ class PhysicalFitnessService {
       );
       if (retry.statusCode == 200 && retry.data != null) {
         final document = html_parser.parse(_decode(retry.data!));
-        if (_extractTables(document).isNotEmpty) return document;
+        if (accepts?.call(document) ?? _extractTables(document).isNotEmpty) {
+          return document;
+        }
       }
     }
     return null;
@@ -315,6 +1079,7 @@ class PhysicalFitnessService {
   PhysicalFitnessResult _buildResult(
     dom.Document document, {
     required String title,
+    String? requestedYear,
   }) {
     final tables = _extractTables(document);
     final grouped = <String, _YearAccumulator>{};
@@ -323,10 +1088,15 @@ class PhysicalFitnessService {
       final accumulator = grouped.putIfAbsent(label, _YearAccumulator.new);
       accumulator.consume(table);
     }
-    final years = grouped.entries
+    var years = grouped.entries
         .map((entry) => entry.value.toResult(entry.key))
         .where((year) => year.metrics.isNotEmpty || year.totalScore != '--')
         .toList();
+    if (years.length == 1 &&
+        requestedYear != null &&
+        _yearNumber(years.single.yearLabel) == null) {
+      years = [_withYearLabel(years.single, requestedYear)];
+    }
     final pageText =
         document.body?.text.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '';
     return PhysicalFitnessResult(
@@ -339,8 +1109,43 @@ class PhysicalFitnessService {
                 : pageText)
           : '',
       years: years,
-      yearOptions: _yearOptions,
+      yearOptions: _resolvedYearOptions(years),
     );
+  }
+
+  List<PhysicalFitnessYearOption> _resolvedYearOptions(
+    List<PhysicalFitnessYearResult> years,
+  ) {
+    final options = <String, PhysicalFitnessYearOption>{
+      for (final option in _yearOptions) option.value: option,
+    };
+    final official = _officialHistory;
+    if (official != null && official.isNotEmpty) {
+      return official
+          .map(
+            (item) => PhysicalFitnessYearOption(
+              value: item.yearLabel,
+              label: item.yearLabel,
+            ),
+          )
+          .toList()
+        ..sort((a, b) => b.label.compareTo(a.label));
+    }
+    final knownYears = options.values
+        .map((option) => _academicYear(option.label))
+        .toSet();
+    for (final year in years) {
+      final value = _yearNumber(year.yearLabel);
+      if (value != null && knownYears.add(value)) {
+        options.putIfAbsent(
+          value,
+          () => PhysicalFitnessYearOption(value: value, label: year.yearLabel),
+        );
+      }
+    }
+    final result = options.values.toList();
+    result.sort((a, b) => b.label.compareTo(a.label));
+    return result;
   }
 
   List<_PhysicalFitnessTable> _extractTables(dom.Document document) {
@@ -370,9 +1175,37 @@ class PhysicalFitnessService {
           .toList();
       if (rows.length < 2) continue;
       final text = table.text;
-      if (!text.contains('学年总分') && !text.contains('体测项目')) continue;
+      const keywords = [
+        '学年总分',
+        '体测项目',
+        '总分',
+        '标准分',
+        '肺活量',
+        '50米',
+        '跳远',
+        '坐体前屈',
+        '引体向上',
+        '仰卧起坐',
+        '1000米',
+        '800米',
+        '身高',
+        '体重',
+        '项目名称',
+        '测试项目',
+        '成绩',
+      ];
+      if (!keywords.any((kw) => text.contains(kw))) continue;
       tables.add(
-        _PhysicalFitnessTable(headers: rows.first, rows: rows.skip(1).toList()),
+        _PhysicalFitnessTable(
+          headers: rows.first,
+          rows: rows.skip(1).toList(),
+          caption:
+              table.children
+                  .where((child) => child.localName == 'caption')
+                  .firstOrNull
+                  ?.text ??
+              '',
+        ),
       );
     }
     return tables;
@@ -389,7 +1222,7 @@ class PhysicalFitnessService {
       }
     }
     for (final match in RegExp(
-      r'''(?:kjnd|year|xn|学年)[=:/"'' ]+(20\d{2}(?:[-至/]20\d{2})?)''',
+      r'''(?:kjnd|year|xn|学年)[=:/"'\s]*(20\d{2}(?:[-至/]20\d{2})?)''',
       caseSensitive: false,
     ).allMatches(document.outerHtml)) {
       final value = match.group(1)!;
@@ -398,21 +1231,71 @@ class PhysicalFitnessService {
         () => PhysicalFitnessYearOption(value: value, label: value),
       );
     }
+    for (final element in document.querySelectorAll(
+      '[data-kjnd], [data-year]',
+    )) {
+      final value =
+          (element.attributes['data-kjnd'] ??
+                  element.attributes['data-year'] ??
+                  '')
+              .trim();
+      final label = element.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (_looksLikeYear(value) || _looksLikeYear(label)) {
+        final key = _yearNumber(value) ?? value;
+        if (key.isNotEmpty) {
+          options[key] = PhysicalFitnessYearOption(
+            value: key,
+            label: label.isNotEmpty ? label : key,
+          );
+        }
+      }
+    }
     final result = options.values.toList();
-    result.sort((a, b) => b.value.compareTo(a.value));
+    result.sort((a, b) => b.label.compareTo(a.label));
     return result;
   }
 
-  String _yearLabel(_PhysicalFitnessTable table) {
-    final text = [
-      ...table.headers,
-      ...table.rows.expand((row) => row),
-    ].join(' ');
-    final match = RegExp(r'20\d{2}\s*[-至/]\s*20\d{2}').firstMatch(text);
-    if (match != null) return match.group(0)!.replaceAll(RegExp(r'\s+'), '');
-    final single = RegExp(r'20\d{2}').firstMatch(text);
-    return single?.group(0) ?? '本学年';
+  PhysicalFitnessYearOption? _selectedScoreYear(dom.Document document) {
+    final options = _extractYearOptions(document);
+    for (final select in document.querySelectorAll('select')) {
+      final selected = select.querySelector('option[selected]');
+      if (selected == null) continue;
+      final value = selected.attributes['value']?.trim();
+      final label = selected.text.trim();
+      final option = options
+          .where((entry) => entry.value == value && entry.label == label)
+          .firstOrNull;
+      if (option != null) return option;
+    }
+    return null;
   }
+
+  String _yearLabel(_PhysicalFitnessTable table) {
+    for (final cell in [table.caption, ...table.headers]) {
+      final year = _academicYear(cell);
+      if (year != null) return year;
+    }
+    for (final row in table.rows) {
+      final heading = row.first;
+      if (RegExp(r'学[年度]|年度|^20\d{2}$').hasMatch(heading)) {
+        final year = _academicYear(row.join(' '));
+        if (year != null) return year;
+      }
+    }
+    return '本学年';
+  }
+
+  static PhysicalFitnessYearResult _withYearLabel(
+    PhysicalFitnessYearResult source,
+    String label,
+  ) => PhysicalFitnessYearResult(
+    yearLabel: label,
+    standardScore: source.standardScore,
+    bonusScore: source.bonusScore,
+    totalScore: source.totalScore,
+    level: source.level,
+    metrics: source.metrics,
+  );
 
   static String _cellText(dom.Element cell) {
     final parts = <String>[];
@@ -429,8 +1312,7 @@ class PhysicalFitnessService {
   static bool _looksLikeYear(String value) =>
       RegExp(r'20\d{2}').hasMatch(value) || value.contains('学年');
 
-  static String? _yearNumber(String value) =>
-      RegExp(r'20\d{2}(?:[-至/]20\d{2})?').firstMatch(value)?.group(0);
+  static String? _yearNumber(String value) => _academicYear(value);
 
   String _encrypt(String value) {
     final key = base64Decode(_secretKey);
@@ -463,6 +1345,15 @@ class PhysicalFitnessService {
   static const _userAgent =
       'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 '
       'Chrome/140.0 Mobile Safari/537.36';
+}
+
+String? _academicYear(String text) {
+  final match = RegExp(
+    r'(?<!\d)(20\d{2})(?:\s*[-–—至/－]\s*(20\d{2}))?(?![\d.])',
+  ).firstMatch(text);
+  if (match == null) return null;
+  final end = match.group(2);
+  return end == null ? match.group(1) : '${match.group(1)}-$end';
 }
 
 class _YearAccumulator {
@@ -523,12 +1414,19 @@ class _YearAccumulator {
       '50米跑',
       '50米',
       '立定跳远',
+      '跳远',
       '坐体前屈',
+      '前屈',
       '引体向上',
+      '引体',
       '仰卧起坐',
+      '仰卧',
       '1000米跑',
+      '1000米',
       '800米跑',
+      '800米',
       '成绩总分',
+      '总分',
     };
     if (!known.any((item) => name.contains(item))) return null;
     final rest = row

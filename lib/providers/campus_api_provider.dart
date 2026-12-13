@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/app_logger.dart';
+import '../services/dormitory_redirect_guard.dart';
 import '../services/secure_storage_helper.dart';
 
 /// Bridges [SharedPreferences] to [KeyValueStore] from `chilleast_core`.
@@ -85,8 +86,7 @@ final keyValueStoreProvider = Provider<KeyValueStore>(
 );
 
 final credentialStoreProvider = Provider<CredentialStore>(
-  (ref) =>
-      SecureStorageCredentialStore(ref.watch(secureStorageHelperProvider)),
+  (ref) => SecureStorageCredentialStore(ref.watch(secureStorageHelperProvider)),
 );
 
 final campusLoggerProvider = Provider<CampusLogger>((ref) => appCampusLogger);
@@ -99,12 +99,14 @@ final authGatewayProvider = Provider<AuthGateway>((ref) {
 });
 
 final campusApiProvider = Provider<CampusApi>((ref) {
-  return CampusApi(
+  final api = CampusApi(
     keyValueStore: ref.watch(keyValueStoreProvider),
     authGateway: ref.watch(authGatewayProvider),
     credentialStore: ref.watch(credentialStoreProvider),
     logger: ref.watch(campusLoggerProvider),
   );
+  api.sessionDio.dio.interceptors.insert(0, DormitoryRedirectGuard());
+  return api;
 });
 
 final campusSessionManagerProvider = Provider<CampusSessionManager>(

@@ -25,5 +25,15 @@ class SecureStorageHelper {
       await _storage.read(key: 'fitness_student_id');
   Future<String?> getFitnessPassword() async =>
       await _storage.read(key: 'fitness_password');
+  Future<void> clearTuitionCredentials() async {
+    await _storage.delete(key: 'tuition_id_card');
+    await _storage.delete(key: 'tuition_name');
+  }
+
+  Future<void> clearFitnessCredentials() async {
+    await _storage.delete(key: 'fitness_student_id');
+    await _storage.delete(key: 'fitness_password');
+  }
+
   Future<void> clearAll() async => await _storage.deleteAll();
 }

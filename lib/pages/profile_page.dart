@@ -1,3 +1,4 @@
+import '../services/local_campus_bridge.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -35,6 +36,7 @@ class ProfilePage extends StatelessWidget {
     final agentSettings = container.read(agentSettingsProvider);
     final conversations = container.read(agentConversationsProvider);
     final api = container.read(campusApiProvider);
+    await localCampusApiSession.stop();
     await api.logout(clearCredentials: true);
     await api.campusCard.clearSession();
     try {

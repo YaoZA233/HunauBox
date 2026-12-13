@@ -1,14 +1,22 @@
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
+import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
-import 'package:pointycastle/export.dart';
+
+import 'session_cookie_manager.dart';
 
 class TuitionPaymentService {
-  TuitionPaymentService({Dio? dio}) : _dio = dio ?? Dio();
+  TuitionPaymentService({Dio? dio}) : _dio = dio ?? Dio() {
+    SessionCookieManager.install(_dio, _cookies);
+    _dio.options.connectTimeout = const Duration(seconds: 15);
+    _dio.options.receiveTimeout = const Duration(seconds: 20);
+    _dio.options.sendTimeout = const Duration(seconds: 15);
+  }
   static const agency = '430000000-100006001';
   static const _base = 'https://cwcx.hunau.edu.cn/SFPT_CLIENT_API';
   final Dio _dio;
+  final CookieJar _cookies = CookieJar();
   final String _guestKey = _uuid();
   final String _deviceId = _uuid();
   String? _token;
@@ -86,8 +94,8 @@ class TuitionPaymentService {
     final body = <String, dynamic>{
       'agencyNm': agency,
       'openid': null,
-      'username': _sm2(idCard.trim()),
-      'xm': _sm2(name.trim()),
+      'username': idCard.trim(),
+      'xm': name.trim(),
       'captchaId': captchaId,
       'captchaCode': captchaCode.trim(),
     };
@@ -101,16 +109,73 @@ class TuitionPaymentService {
       allowApiFailure: true,
       body: body,
     );
-    if (data['success'] != true) {
+    final token = data['userToken']?.toString().trim();
+    final candidates = data['studentLoginRespList'];
+    final needsAccountSelection = candidates is List && candidates.length > 1;
+    // The H5 client completes duplicate identities through selectUser.
+    if (data['success'] == false ||
+        ((token == null || token.isEmpty) && !needsAccountSelection)) {
       throw Exception(_message(data, '缴费平台暂时无法完成查询'));
     }
-    final token = data['userToken']?.toString();
-    if (token?.isNotEmpty == true) _token = token;
+    if (candidates is! List || candidates.length <= 1) {
+      if (token?.isNotEmpty == true) _token = token;
+    }
+    return data;
+  }
+
+  Future<Map<String, dynamic>> selectStudent(
+    Map<String, dynamic> student,
+  ) async {
+    await _ensureSession();
+    final data = await _request(
+      'POST',
+      '/api/query/selectUser',
+      body: {
+        'agencyNm': agency,
+        'username': student['xh'],
+        'xm': student['xm'],
+        'xhid': student['xhid'],
+      },
+    );
+    final token = data['userToken']?.toString().trim();
+    if (data['success'] == false || token == null || token.isEmpty) {
+      throw Exception(_message(data, '选择学生账号失败，请重新查询'));
+    }
+    _token = token;
     return data;
   }
 
   Future<List<Map<String, dynamic>>> getFeeTypes() async =>
       _list((await _request('GET', '/api/dm/anno/sflx'))['data']);
+
+  Future<List<int>> getAcademicYears() async {
+    try {
+      final response = await _request(
+        'GET',
+        '/api/dm/kjnd/list',
+        includeAcademicYear: false,
+      );
+      final data = response['data'];
+      final years = <int>{};
+      if (data is List) {
+        for (final item in data) {
+          final value = item is Map
+              ? (item['kjnd'] ?? item['value'] ?? item['year'])
+              : item;
+          final year = value is num ? value.toInt() : int.tryParse('$value');
+          if (year != null) years.add(year);
+        }
+      }
+      if (_academicYear != null) years.add(_academicYear!);
+      final result = years.toList()..sort((a, b) => b.compareTo(a));
+      return result.isNotEmpty
+          ? result
+          : [_academicYear ?? DateTime.now().year];
+    } catch (_) {
+      return [_academicYear ?? DateTime.now().year];
+    }
+  }
+
   Future<List<Map<String, dynamic>>> getBatches({
     List<String>? typeCodes,
   }) async => _list(
@@ -123,13 +188,65 @@ class TuitionPaymentService {
   Future<List<Map<String, dynamic>>> getMyNotices({
     String status = 'unpaid',
     int? year,
-  }) async => _list(
-    (await _request(
+  }) async {
+    final statusCode = switch (status) {
+      'unpaid' || '2' => '2',
+      'paid' || '1' => '1',
+      'cancelled' || '3' => '3',
+      _ => throw ArgumentError.value(status, 'status'),
+    };
+    final response = await _request(
       'POST',
       '/api/wjpc/myNoticeList',
-      body: {'recordStatus': status, 'kjnd': year},
-    ))['data'],
-  );
+      body: {'payStatus': statusCode, 'openid': null, 'kjnd': year},
+      academicYear: year,
+    );
+    final data = response['data'];
+    if (data is List) return _list(data);
+    if (data is Map) {
+      final records = _list(data['list']);
+      if (statusCode == '1') {
+        for (final item in _list(data['oldList'])) {
+          records.add({
+            ...item,
+            'payStatus': 1,
+            'paidAmt': item['djzje'] ?? item['paidAmt'],
+            'dueAmt': item['djzje'] ?? item['dueAmt'],
+            'nonTaxPayCode': item['sfdbh'] ?? item['nonTaxPayCode'],
+            'sqsj': item['sfDate'] ?? item['sqsj'],
+            'type': item['type'],
+          });
+        }
+      }
+      return records;
+    }
+    throw Exception(_message(response, '缴费记录加载失败，请稍后重试'));
+  }
+
+  Future<List<Map<String, dynamic>>> getAllPaidNotices() async {
+    final years = await getAcademicYears();
+    final pages = await Future.wait(
+      years.map((year) => getMyNotices(status: 'paid', year: year)),
+    );
+    final seen = <String>{};
+    final records = <Map<String, dynamic>>[];
+    for (final page in pages) {
+      for (final item in page) {
+        final identityParts = [
+          item['nonTaxPayCode'],
+          item['sfdbh'],
+          item['sqsj'],
+          item['paidAmt'],
+          item['djzje'],
+        ].map((value) => value?.toString() ?? '').toList();
+        final identity = identityParts.any((part) => part.isNotEmpty)
+            ? identityParts.join('|')
+            : jsonEncode(item);
+        if (seen.add(identity)) records.add(item);
+      }
+    }
+    return records;
+  }
 
   Future<Map<String, dynamic>> _request(
     String method,
@@ -138,6 +255,7 @@ class TuitionPaymentService {
     Object? body,
     bool allowApiFailure = false,
     bool includeAcademicYear = true,
+    int? academicYear,
   }) async {
     final r = await _dio.request<dynamic>(
       '$_base$path',
@@ -145,21 +263,29 @@ class TuitionPaymentService {
       data: body,
       options: Options(
         method: method,
-        headers: _headers(includeAcademicYear: includeAcademicYear),
+        headers: _headers(
+          includeAcademicYear: includeAcademicYear,
+          academicYear: academicYear,
+        ),
         contentType: Headers.jsonContentType,
         validateStatus: (s) => s != null && s < 500,
       ),
     );
-    if (r.statusCode == null || r.statusCode! >= 400)
+    if (r.statusCode == null || r.statusCode! >= 400) {
       throw Exception('学校缴费服务请求失败（HTTP ${r.statusCode}）');
+    }
     if (r.data is! Map) throw Exception('学校缴费服务返回格式异常');
     final data = Map<String, dynamic>.from(r.data as Map);
-    if (!allowApiFailure && data['success'] == false)
+    if (!allowApiFailure && data['success'] == false) {
       throw Exception(_message(data, '学校缴费服务拒绝了请求'));
+    }
     return data;
   }
 
-  Map<String, String> _headers({bool includeAcademicYear = true}) =>
+  Map<String, String> _headers({
+    bool includeAcademicYear = true,
+    int? academicYear,
+  }) =>
       {
         'agencyNm': agency,
         'version': '1.0.0',
@@ -177,7 +303,10 @@ class TuitionPaymentService {
         'Referer': 'https://cwcx.hunau.edu.cn/SFPT_H5/',
       }..addAll(
         includeAcademicYear
-            ? {'kjnd': (_academicYear ?? DateTime.now().year).toString()}
+            ? {
+                'kjnd': (academicYear ?? _academicYear ?? DateTime.now().year)
+                    .toString(),
+              }
             : const <String, String>{},
       );
   Future<void> _ensureSession() async {
@@ -221,127 +350,5 @@ class TuitionPaymentService {
     const c = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
     final r = Random.secure();
     return List.generate(n, (_) => c[r.nextInt(c.length)]).join();
-  }
-
-  static String _sm2(String value) {
-    const pk =
-        '044aca97a20c2d90538e620bde80e438871ee4ebf61417c54a26c95d4fbbef8843e0324b7a90162a36d93110b757d73fd98281effc102ef8c6dcc2d4dc41f2e9f8';
-    final h = pk.substring(2);
-    final q = (
-      BigInt.parse(h.substring(0, 64), radix: 16),
-      BigInt.parse(h.substring(64), radix: 16),
-    );
-    final p = BigInt.parse(
-      'FFFFFFFEFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00000000FFFFFFFFFFFFFFFF',
-      radix: 16,
-    );
-    final a = p - BigInt.from(3);
-    final b = BigInt.parse(
-      '28E9FA9E9D9F5E344D5A9E4BCF6509A7F39789F515AB8F92DDBCBD414D940E93',
-      radix: 16,
-    );
-    final n = BigInt.parse(
-      'FFFFFFFEFFFFFFFFFFFFFFFFFFFFFFFF7203DF6B21C6052B53BBF40939D54123',
-      radix: 16,
-    );
-    const gxHex =
-        '32C4AE2C1F1981195F9904466A39C9948FE30BBFF2660BE1715A4589334C74C7';
-    const gyHex =
-        'BC3736A2F4F6779C59BDCEE36B692153D0A9877CC62A474002DF32E52139F0A0';
-    final g = (BigInt.parse(gxHex, radix: 16), BigInt.parse(gyHex, radix: 16));
-    final m = Uint8List.fromList(utf8.encode(value));
-    final random = Random.secure();
-    while (true) {
-      final kb = List<int>.generate(32, (_) => random.nextInt(256));
-      final k =
-          BigInt.parse(
-            kb.map((v) => v.toRadixString(16).padLeft(2, '0')).join(),
-            radix: 16,
-          ) %
-          n;
-      if (k == BigInt.zero) continue;
-      final c1 = _mul(g, k, p, a, b);
-      final shared = _mul(q, k, p, a, b);
-      if (c1 == null || shared == null) continue;
-      final x2 = _fixed(shared.$1, 32), y2 = _fixed(shared.$2, 32);
-      final t = <int>[];
-      var ct = 1;
-      while (t.length < m.length) {
-        t.addAll(
-          SM3Digest().process(
-            Uint8List.fromList([
-              ...x2,
-              ...y2,
-              (ct >> 24) & 255,
-              (ct >> 16) & 255,
-              (ct >> 8) & 255,
-              ct & 255,
-            ]),
-          ),
-        );
-        ct++;
-      }
-      final c2 = List<int>.generate(m.length, (i) => m[i] ^ t[i]);
-      final c3 = SM3Digest().process(Uint8List.fromList([...x2, ...m, ...y2]));
-      // sm-crypto mode=1 uses uncompressed C1 || C3 || C2.
-      return [
-        ..._fixed(c1.$1, 32),
-        ..._fixed(c1.$2, 32),
-        ...c3,
-        ...c2,
-      ].map((v) => v.toRadixString(16).padLeft(2, '0')).join();
-    }
-  }
-
-  static (BigInt, BigInt)? _mul(
-    (BigInt, BigInt)? point,
-    BigInt k,
-    BigInt p,
-    BigInt a,
-    BigInt b,
-  ) {
-    (BigInt, BigInt)? result;
-    var addend = point;
-    while (k > BigInt.zero) {
-      if (k.isOdd) result = _add(result, addend, p, a, b);
-      addend = _add(addend, addend, p, a, b);
-      k >>= 1;
-    }
-    return result;
-  }
-
-  static (BigInt, BigInt)? _add(
-    (BigInt, BigInt)? l,
-    (BigInt, BigInt)? r,
-    BigInt p,
-    BigInt a,
-    BigInt b,
-  ) {
-    if (l == null) return r;
-    if (r == null) return l;
-    final (x1, y1) = l;
-    final (x2, y2) = r;
-    if (x1 == x2 && (y1 + y2) % p == BigInt.zero) return null;
-    final slope = x1 == x2 && y1 == y2
-        ? ((BigInt.from(3) * x1 * x1 + a) * (BigInt.two * y1).modInverse(p)) % p
-        : ((y2 - y1).remainder(p) * _mod(x2 - x1, p).modInverse(p)) % p;
-    final x3 = _mod(slope * slope - x1 - x2, p);
-    final y3 = _mod(slope * (x1 - x3) - y1, p);
-    if (_mod(y3 * y3 - (x3 * x3 * x3 + a * x3 + b), p) != BigInt.zero)
-      throw StateError('Invalid SM2 point');
-    return (x3, y3);
-  }
-
-  static BigInt _mod(BigInt value, BigInt modulus) {
-    final result = value.remainder(modulus);
-    return result.isNegative ? result + modulus : result;
-  }
-
-  static List<int> _fixed(BigInt v, int length) {
-    final h = v.toRadixString(16).padLeft(length * 2, '0');
-    return List<int>.generate(
-      length,
-      (i) => int.parse(h.substring(i * 2, i * 2 + 2), radix: 16),
-    );
   }
 }

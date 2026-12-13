@@ -1,3 +1,4 @@
+import 'local_campus_api_page.dart';
 import 'dart:io';
 import 'dart:ui';
 
@@ -606,6 +607,18 @@ class _SettingsPageState extends State<SettingsPage> {
                   },
                 ),
                 const SizedBox(height: 16),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.devices_outlined),
+                  title: const Text('本地校园接口'),
+                  subtitle: const Text('允许受信任的本机程序读取校园数据'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const LocalCampusApiPage(),
+                    ),
+                  ),
+                ),
                 const Divider(height: 1),
                 const SizedBox(height: 16),
                 const Text(

@@ -45,6 +45,8 @@ app.*.map.json
 /android/app/release
 
 # Local IDE and build state
+.repo-recovery/
+android/build/
 .claude/
 .agents/
 android/.gradle/
