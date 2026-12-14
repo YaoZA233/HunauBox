@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -11,6 +12,10 @@ import '../providers/notice_provider.dart';
 import '../providers/exam_provider.dart';
 import '../providers/chaoxing_course_provider.dart';
 import '../services/auth_guard.dart';
+import '../services/balance_insights_service.dart';
+import '../services/electricity_balance_cache_coordinator.dart';
+import 'balance_alert_page.dart';
+import 'balance_insights_page.dart';
 import '../services/overview_card_layout_store.dart';
 import '../widgets/app_ui_kit.dart';
 import '../widgets/campus_loading_mark.dart';
@@ -171,6 +176,10 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
 
   final _layoutStore = const OverviewCardLayoutStore();
   List<OverviewCardSlot> _layout = OverviewCardLayoutStore.defaultLayout;
+  List<OverviewCardSlot> _persistedLayout =
+      OverviewCardLayoutStore.defaultLayout;
+  Future<void> _layoutSaveQueue = Future<void>.value();
+  int _layoutRevision = 0;
   bool _layoutLoading = true;
 
   @override
@@ -245,7 +254,12 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
   Future<void> _loadCardLayout() async {
     try {
       final layout = await _layoutStore.load();
-      if (mounted) setState(() => _layout = layout);
+      if (mounted) {
+        setState(() {
+          _layout = layout;
+          _persistedLayout = List.of(layout);
+        });
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -257,19 +271,30 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
     }
   }
 
-  /// 布局变更即时生效并落盘；落盘失败回滚，避免界面与持久化不一致。
-  Future<void> _applyLayout(List<OverviewCardSlot> next) async {
-    final previous = _layout;
-    setState(() => _layout = next);
-    try {
-      await _layoutStore.save(next);
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _layout = previous);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('保存卡片布局失败，请重试')));
-    }
+  /// 布局立即生效并按请求顺序落盘；失败时回滚到最近一次成功保存的布局。
+  Future<List<OverviewCardSlot>> _applyLayout(List<OverviewCardSlot> next) {
+    final snapshot = List<OverviewCardSlot>.of(next);
+    final revision = ++_layoutRevision;
+    setState(() => _layout = snapshot);
+
+    final write = _layoutSaveQueue.then((_) => _layoutStore.save(snapshot));
+    final settled = write.then<List<OverviewCardSlot>>(
+      (_) {
+        _persistedLayout = List.of(snapshot);
+        return List.of(snapshot);
+      },
+      onError: (Object _, StackTrace _) {
+        if (mounted && revision == _layoutRevision) {
+          setState(() => _layout = List.of(_persistedLayout));
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('保存卡片布局失败，请重试')));
+        }
+        return List.of(_persistedLayout);
+      },
+    );
+    _layoutSaveQueue = settled.then<void>((_) {});
+    return settled;
   }
 
   int _indexOfSlotKey(String slotKey) {
@@ -280,7 +305,9 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
   }
 
   Future<void> _moveSlot(String draggedKey, int targetIndex) async {
-    if (draggedKey == _slotKeyAt(_layout, targetIndex)) return;
+    if (_layoutLoading || draggedKey == _slotKeyAt(_layout, targetIndex)) {
+      return;
+    }
     final from = _indexOfSlotKey(draggedKey);
     if (from < 0) return;
     final next = List<OverviewCardSlot>.of(_layout);
@@ -289,21 +316,24 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
     await _applyLayout(next);
   }
 
-  Future<void> _manageCards({bool openSort = false}) async {
+  Future<void> _manageCards() async {
     if (_layoutLoading) return;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (sheetContext) => _OverviewManageSheet(
-        layout: _layout,
-        onSave: _applyLayout,
-        initialTab: openSort ? 1 : 0,
-      ),
+      builder: (sheetContext) =>
+          _OverviewManageSheet(layout: _layout, onSave: _applyLayout),
     );
   }
 
   Future<void> _openElectricity(int slot) async {
+    // Invalidate any balance request for the previous room before the editor
+    // can persist a different room into this slot.
+    setState(() {
+      _elecRequestIds[slot]++;
+      _elecLoading[slot] = false;
+    });
     await Navigator.push(
       context,
       MaterialPageRoute<void>(
@@ -321,6 +351,10 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
     });
     try {
       final card = ref.read(campusApiProvider).campusCard;
+      final insights = BalanceInsightsService.instance;
+      final accountSnapshot = widget.loadCardInfo == null
+          ? insights.account()
+          : null;
       if (_cardInfo == null && widget.loadCardInfo == null) {
         final cached = await card.getStoredCardInfo();
         if (!mounted) return;
@@ -332,6 +366,13 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
           await (widget.loadCardInfo ??
               () => card.fetchRechargeInfo(forceRefresh: true))();
       if (mounted) setState(() => _cardInfo = info);
+      if (widget.loadCardInfo == null) {
+        unawaited(
+          insights
+              .recordCard(info.balance, accountSnapshot: accountSnapshot)
+              .catchError((Object _) {}),
+        );
+      }
     } catch (e) {
       if (mounted) setState(() => _cardError = '获取失败');
     } finally {
@@ -364,6 +405,10 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
           setState(() => _elecBalances[slot] = cached);
         }
       }
+      final insights = BalanceInsightsService.instance;
+      final accountSnapshot = widget.loadElectricityBalance == null
+          ? insights.account()
+          : null;
       final balance =
           await (widget.loadElectricityBalance?.call(saved) ??
               service.getBalance(
@@ -373,7 +418,37 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
                 mertype: saved.mertype,
               ));
       if (widget.loadElectricityBalance == null) {
-        await service.saveSavedBalance(balance, slot: slot);
+        final cacheSaved = await ElectricityBalanceCacheCoordinator.run(
+          slot,
+          () async {
+            final currentRoom = await service.getSavedRoom(slot: slot);
+            if (!mounted ||
+                requestId != _elecRequestIds[slot] ||
+                currentRoom != saved) {
+              return false;
+            }
+            await service.saveSavedBalance(balance, slot: slot);
+            return true;
+          },
+        );
+        if (!cacheSaved) return;
+        if (mounted && requestId == _elecRequestIds[slot]) {
+          final key = insights.roomKey(
+            saved.areaName,
+            saved.buildingName,
+            saved.roomId,
+            saved.mertype,
+          );
+          unawaited(
+            insights
+                .recordElectricity(
+                  key,
+                  balance.balance,
+                  accountSnapshot: accountSnapshot,
+                )
+                .catchError((Object _) {}),
+          );
+        }
       }
       if (mounted && requestId == _elecRequestIds[slot]) {
         setState(() => _elecBalances[slot] = balance);
@@ -797,22 +872,41 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
                       ],
                     ),
                   ),
-                  IconButton(
-                    tooltip: '添加卡片',
-                    onPressed: _layoutLoading ? null : _manageCards,
-                    icon: Icon(
-                      Icons.add_card_rounded,
-                      size: 22,
-                      color: colors.onSurfaceVariant,
+                  PopupMenuButton<String>(
+                    tooltip: '余额工具',
+                    onSelected: (value) => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => value == 'alert'
+                            ? const BalanceAlertPage()
+                            : const BalanceInsightsPage(),
+                      ),
                     ),
+                    icon: const Icon(Icons.account_balance_wallet_outlined),
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(
+                        value: 'alert',
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(Icons.notifications_active_outlined),
+                          title: Text('余额预警'),
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'records',
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(Icons.show_chart_rounded),
+                          title: Text('校园卡与电费记录'),
+                        ),
+                      ),
+                    ],
                   ),
                   IconButton(
-                    tooltip: '排序',
-                    onPressed: _layoutLoading
-                        ? null
-                        : () => _manageCards(openSort: true),
+                    tooltip: '管理卡片',
+                    onPressed: _layoutLoading ? null : _manageCards,
                     icon: Icon(
-                      Icons.swap_vert_rounded,
+                      Icons.dashboard_customize_rounded,
                       size: 22,
                       color: colors.onSurfaceVariant,
                     ),
@@ -824,7 +918,10 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
                         ? SizedBox(
                             width: 18,
                             height: 18,
-                            child: CampusLoadingMark(size: 16, color: colors.primary),
+                            child: CampusLoadingMark(
+                              size: 16,
+                              color: colors.primary,
+                            ),
                           )
                         : Icon(
                             Icons.refresh_rounded,
@@ -959,7 +1056,7 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeOutCubic,
         transform: candidates.isNotEmpty
-            ? (Matrix4.identity()..scale(1.02, 1.02, 1.0))
+            ? Matrix4.diagonal3Values(1.02, 1.02, 1.0)
             : Matrix4.identity(),
         child: LongPressDraggable<String>(
           data: cell.slotKey,
@@ -1036,15 +1133,11 @@ class _OverviewCardVariants {
 }
 
 class _OverviewManageSheet extends StatefulWidget {
-  const _OverviewManageSheet({
-    required this.layout,
-    required this.onSave,
-    this.initialTab = 0,
-  });
+  const _OverviewManageSheet({required this.layout, required this.onSave});
 
   final List<OverviewCardSlot> layout;
-  final void Function(List<OverviewCardSlot> layout) onSave;
-  final int initialTab;
+  final Future<List<OverviewCardSlot>> Function(List<OverviewCardSlot> layout)
+  onSave;
 
   @override
   State<_OverviewManageSheet> createState() => _OverviewManageSheetState();
@@ -1054,15 +1147,12 @@ class _OverviewManageSheetState extends State<_OverviewManageSheet>
     with SingleTickerProviderStateMixin {
   late final _slots = <OverviewCardSlot>[...widget.layout];
   late TabController _tabController;
+  int _editRevision = 0;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(
-      length: 2,
-      vsync: this,
-      initialIndex: widget.initialTab.clamp(0, 1),
-    );
+    _tabController = TabController(length: 2, vsync: this);
   }
 
   @override
@@ -1073,9 +1163,20 @@ class _OverviewManageSheetState extends State<_OverviewManageSheet>
 
   void _add(String cardId, OverviewCardSize size) {
     setState(() => _slots.add(OverviewCardSlot(cardId: cardId, size: size)));
-    widget.onSave(List.of(_slots));
+    _saveSlots();
     // 添加后切换到"已添加"标签
     _tabController.animateTo(1);
+  }
+
+  Future<void> _saveSlots() async {
+    final revision = ++_editRevision;
+    final saved = await widget.onSave(List.of(_slots));
+    if (!mounted || revision != _editRevision) return;
+    setState(() {
+      _slots
+        ..clear()
+        ..addAll(saved);
+    });
   }
 
   void _remove(String slotKey) {
@@ -1088,14 +1189,14 @@ class _OverviewManageSheetState extends State<_OverviewManageSheet>
     }
     if (index < 0) return;
     setState(() => _slots.removeAt(index));
-    widget.onSave(List.of(_slots));
+    _saveSlots();
   }
 
   void _move(int oldIndex, int newIndex) {
     setState(() {
-      if (newIndex > oldIndex) newIndex--;
       _slots.insert(newIndex, _slots.removeAt(oldIndex));
     });
+    _saveSlots();
   }
 
   @override
@@ -1194,9 +1295,9 @@ class _OverviewManageSheetState extends State<_OverviewManageSheet>
         Container(
           padding: const EdgeInsets.all(AppSpacing.md),
           decoration: BoxDecoration(
-            color: colors.primaryContainer.withOpacity(0.3),
+            color: colors.primaryContainer.withValues(alpha: 0.3),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: colors.primary.withOpacity(0.2)),
+            border: Border.all(color: colors.primary.withValues(alpha: 0.2)),
           ),
           child: Row(
             children: [
@@ -1224,9 +1325,9 @@ class _OverviewManageSheetState extends State<_OverviewManageSheet>
   Widget _buildCardOption(String cardId, ColorScheme colors) {
     return Container(
       decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest.withOpacity(0.5),
+        color: colors.surfaceContainerHighest.withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.outlineVariant.withOpacity(0.5)),
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.5)),
       ),
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(
@@ -1290,7 +1391,7 @@ class _OverviewManageSheetState extends State<_OverviewManageSheet>
               vertical: AppSpacing.md,
             ),
             decoration: BoxDecoration(
-              border: Border.all(color: colors.outline.withOpacity(0.3)),
+              border: Border.all(color: colors.outline.withValues(alpha: 0.3)),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Column(
@@ -1332,7 +1433,7 @@ class _OverviewManageSheetState extends State<_OverviewManageSheet>
             Icon(
               Icons.dashboard_outlined,
               size: 64,
-              color: colors.onSurfaceVariant.withOpacity(0.5),
+              color: colors.onSurfaceVariant.withValues(alpha: 0.5),
             ),
             const SizedBox(height: AppSpacing.md),
             Text(
@@ -1356,9 +1457,9 @@ class _OverviewManageSheetState extends State<_OverviewManageSheet>
           margin: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           padding: const EdgeInsets.all(AppSpacing.md),
           decoration: BoxDecoration(
-            color: colors.tertiaryContainer.withOpacity(0.3),
+            color: colors.tertiaryContainer.withValues(alpha: 0.3),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: colors.tertiary.withOpacity(0.2)),
+            border: Border.all(color: colors.tertiary.withValues(alpha: 0.2)),
           ),
           child: Row(
             children: [
@@ -1377,10 +1478,10 @@ class _OverviewManageSheetState extends State<_OverviewManageSheet>
         Expanded(
           child: ReorderableListView.builder(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-            cacheExtent: 2400,
+            scrollCacheExtent: ScrollCacheExtent.pixels(2400),
             buildDefaultDragHandles: false,
             itemCount: _slots.length,
-            onReorder: _move,
+            onReorderItem: _move,
             itemBuilder: (context, index) {
               final slot = _slots[index];
               final key = _slotKeyAt(_slots, index);
@@ -1393,7 +1494,7 @@ class _OverviewManageSheetState extends State<_OverviewManageSheet>
                   color: colors.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: colors.outlineVariant.withOpacity(0.5),
+                    color: colors.outlineVariant.withValues(alpha: 0.5),
                   ),
                 ),
                 child: ListTile(
@@ -1488,11 +1589,8 @@ class _OverviewManageSheetState extends State<_OverviewManageSheet>
                     AppSpacing.md,
                   ),
                   child: FilledButton(
-                    onPressed: () {
-                      widget.onSave(List.of(_slots));
-                      Navigator.of(context).pop();
-                    },
-                    child: const Text('保存'),
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('完成'),
                   ),
                 )
               : const SizedBox.shrink(),

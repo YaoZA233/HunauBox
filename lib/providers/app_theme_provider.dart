@@ -77,11 +77,6 @@ ThemeData buildBaseAppTheme({
               : const Color(0xFFE8EAED)),
   );
   final surface = isDark ? const Color(0xFF121212) : Colors.white;
-  final card = isDark
-      ? (hasBg
-            ? const Color(0xFF1E1E1E).withValues(alpha: 0.74)
-            : const Color(0xFF1E1E1E))
-      : (hasBg ? Colors.white.withValues(alpha: 0.80) : Colors.white);
   final outline = isDark
       ? (hasBg
             ? const Color(0xFFFFFFFF).withValues(alpha: 0.14)
@@ -130,13 +125,13 @@ ThemeData buildBaseAppTheme({
         fontSize: 20,
       ),
     ),
-    cardTheme: CardThemeData(
-      color: card,
+    cardTheme: const CardThemeData(
+      color: Colors.transparent,
       elevation: 0,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: outline),
+        borderRadius: BorderRadius.zero,
+        side: BorderSide.none,
       ),
       margin: EdgeInsets.zero,
     ),
@@ -145,28 +140,21 @@ ThemeData buildBaseAppTheme({
       iconColor: scheme.onSurfaceVariant,
       textColor: scheme.onSurface,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
     ),
     inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: isDark
-          ? (hasBg
-                ? const Color(0xFF2B2B2B).withValues(alpha: 0.72)
-                : const Color(0xFF2B2B2B))
-          : (hasBg
-                ? const Color(0xFFF1F3F4).withValues(alpha: 0.82)
-                : const Color(0xFFF1F3F4)),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      filled: false,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         borderSide: BorderSide(color: outline),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         borderSide: BorderSide(color: outline),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         borderSide: BorderSide(color: scheme.primary, width: 1.5),
       ),
     ),
@@ -175,13 +163,16 @@ ThemeData buildBaseAppTheme({
         minimumSize: const Size(0, 48),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ).copyWith(foregroundBuilder: AppPressScale.buttonBuilder),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: ButtonStyle(
         foregroundBuilder: AppPressScale.buttonBuilder,
         minimumSize: const WidgetStatePropertyAll(Size(0, 48)),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
       ),
     ),
     textButtonTheme: const TextButtonThemeData(
@@ -194,7 +185,7 @@ ThemeData buildBaseAppTheme({
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(0, 48),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ).copyWith(foregroundBuilder: AppPressScale.buttonBuilder),
     ),
     snackBarTheme: SnackBarThemeData(
@@ -205,7 +196,7 @@ ThemeData buildBaseAppTheme({
       contentTextStyle: TextStyle(
         color: isDark ? scheme.onSurface : Colors.white,
       ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
     ),
   );
 }

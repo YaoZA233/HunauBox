@@ -7,10 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smart_hunan_agri/models/questionnaire_models.dart';
+import 'package:chilleast_core/chilleast_core.dart';
 import 'package:smart_hunan_agri/pages/questionnaire_detail_page.dart';
 import 'package:smart_hunan_agri/pages/questionnaire_list_page.dart';
-import 'package:smart_hunan_agri/services/questionnaire_service.dart';
 
 const exampleItem = QuestionnaireItem(
   dm: 'sample',
@@ -20,7 +19,7 @@ const exampleItem = QuestionnaireItem(
   taskTimeM: 'sample-task',
 );
 
-class PreviewService extends QuestionnaireService {
+class PreviewService implements QuestionnaireGateway {
   @override
   Future<List<QuestionnaireItem>> fetchList() async => [
     exampleItem,
@@ -77,6 +76,14 @@ class PreviewService extends QuestionnaireService {
           ),
         ],
       );
+
+  @override
+  Future<void> submit({
+    required QuestionnaireDetail detail,
+    required Map<String, dynamic> answers,
+  }) async {
+    throw UnsupportedError('Preview service cannot submit questionnaires.');
+  }
 }
 
 void main() {

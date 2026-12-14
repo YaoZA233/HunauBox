@@ -1,5 +1,6 @@
 import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/app_constants.dart';
@@ -115,6 +116,23 @@ class _DormServicePageState extends ConsumerState<DormServicePage> {
                       ? snapshot.data!.bed!
                       : '暂无',
                 ),
+                if (snapshot.data!.isAssigned &&
+                    snapshot.data!.fullAddress.trim().isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  FilledButton.tonalIcon(
+                    onPressed: () async {
+                      await Clipboard.setData(
+                        ClipboardData(text: snapshot.data!.fullAddress),
+                      );
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('完整住宿地址已复制')),
+                      );
+                    },
+                    icon: const Icon(Icons.copy_all_outlined),
+                    label: const Text('复制完整住宿地址'),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 OutlinedButton.icon(
                   onPressed: _openWebFallback,

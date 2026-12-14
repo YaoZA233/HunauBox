@@ -179,12 +179,14 @@ class _ChaoxingMessagesPageState extends ConsumerState<ChaoxingMessagesPage> {
       ),
     );
     if (!mounted) return;
-    await ref.read(appCookieManagerProvider).syncMultiDomainCookiesFromWebView(null, [
-      'https://passport2.chaoxing.com',
-      'https://fe.chaoxing.com',
-      'https://learn.chaoxing.com',
-      'https://im.chaoxing.com',
-    ]);
+    await ref
+        .read(appCookieManagerProvider)
+        .syncMultiDomainCookiesFromWebView(null, [
+          'https://passport2.chaoxing.com',
+          'https://fe.chaoxing.com',
+          'https://learn.chaoxing.com',
+          'https://im.chaoxing.com',
+        ]);
     if (mounted && _conversations == null) await _load();
   }
 
@@ -308,7 +310,10 @@ class _ChaoxingMessagesPageState extends ConsumerState<ChaoxingMessagesPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             if (_loading) ...[
-                              const CampusProgressBar(value: null, minHeight: 2),
+                              const CampusProgressBar(
+                                value: null,
+                                minHeight: 2,
+                              ),
                               const SizedBox(height: 12),
                             ],
                             if (_refreshError != null)
@@ -323,9 +328,7 @@ class _ChaoxingMessagesPageState extends ConsumerState<ChaoxingMessagesPage> {
                               children: [
                                 Text(
                                   '会话 · ${_conversations?.length ?? 0}',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleMedium
+                                  style: Theme.of(context).textTheme.titleMedium
                                       ?.copyWith(fontWeight: FontWeight.w700),
                                 ),
                               ],
@@ -404,9 +407,13 @@ class _ChaoxingMessagesPageState extends ConsumerState<ChaoxingMessagesPage> {
                                     horizontal: 4,
                                   ),
                                   child: Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
-                                      _ConversationAvatar(name: c.name),
+                                      _ConversationAvatar(
+                                        name: c.name,
+                                        avatarUrl: c.avatarUrl,
+                                      ),
                                       const SizedBox(width: 12),
                                       Expanded(
                                         child: Column(
@@ -486,22 +493,86 @@ class _ChaoxingMessagesPageState extends ConsumerState<ChaoxingMessagesPage> {
   }
 }
 
-class _ConversationAvatar extends StatelessWidget {
-  const _ConversationAvatar({required this.name});
+class _ConversationAvatar extends ConsumerStatefulWidget {
+  const _ConversationAvatar({
+    required this.name,
+    required this.avatarUrl,
+    this.radius = 24,
+  });
+
   final String name;
+  final String avatarUrl;
+  final double radius;
+
+  @override
+  ConsumerState<_ConversationAvatar> createState() =>
+      _ConversationAvatarState();
+}
+
+class _ConversationAvatarState extends ConsumerState<_ConversationAvatar> {
+  Future<String?>? _cookieHeader;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCookieHeader();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ConversationAvatar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.avatarUrl != widget.avatarUrl) _loadCookieHeader();
+  }
+
+  void _loadCookieHeader() {
+    _cookieHeader = widget.avatarUrl.isEmpty
+        ? Future.value(null)
+        : ref
+              .read(appCookieManagerProvider)
+              .getChaoxingImageCookieHeader(widget.avatarUrl);
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final initial = name.runes.isEmpty ? '通' : String.fromCharCode(name.runes.first);
+    final initial = widget.name.runes.isEmpty
+        ? '通'
+        : String.fromCharCode(widget.name.runes.first);
+    Widget fallback() => Text(
+      initial,
+      style: TextStyle(
+        fontSize: widget.radius * 0.72,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+
     return CircleAvatar(
-      radius: 24,
+      radius: widget.radius,
       backgroundColor: colors.secondaryContainer,
       foregroundColor: colors.onSecondaryContainer,
-      child: Text(
-        initial,
-        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-      ),
+      child: widget.avatarUrl.isEmpty
+          ? fallback()
+          : ClipOval(
+              child: FutureBuilder<String?>(
+                future: _cookieHeader,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done ||
+                      snapshot.hasError) {
+                    return Center(child: fallback());
+                  }
+                  return Image.network(
+                    widget.avatarUrl,
+                    headers: snapshot.data == null
+                        ? null
+                        : {'Cookie': snapshot.data!},
+                    width: widget.radius * 2,
+                    height: widget.radius * 2,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => Center(child: fallback()),
+                  );
+                },
+              ),
+            ),
     );
   }
 }
@@ -643,10 +714,7 @@ class _ConversationPageState extends State<_ConversationPage> {
 }
 
 class _ChatMessageRow extends StatelessWidget {
-  const _ChatMessageRow({
-    required this.message,
-    required this.maxBubbleWidth,
-  });
+  const _ChatMessageRow({required this.message, required this.maxBubbleWidth});
 
   final ChaoxingChatMessage message;
   final double maxBubbleWidth;
@@ -656,9 +724,6 @@ class _ChatMessageRow extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final incoming = !message.mine;
     final sender = message.sender.trim();
-    final initial = sender.runes.isEmpty
-        ? '通'
-        : String.fromCharCode(sender.runes.first);
     final bubble = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxBubbleWidth),
       child: DecoratedBox(
@@ -676,7 +741,9 @@ class _ChatMessageRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: SelectableText(
             message.text,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.45),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(height: 1.45),
           ),
         ),
       ),
@@ -684,7 +751,9 @@ class _ChatMessageRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Column(
-        crossAxisAlignment: incoming ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+        crossAxisAlignment: incoming
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.end,
         children: [
           Padding(
             padding: EdgeInsets.only(
@@ -704,9 +773,9 @@ class _ChatMessageRow extends StatelessWidget {
                 if (message.time.isNotEmpty)
                   Text(
                     message.time,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: colors.outline,
-                    ),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelSmall?.copyWith(color: colors.outline),
                   ),
               ],
             ),
@@ -718,16 +787,22 @@ class _ChatMessageRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (incoming) ...[
-                CircleAvatar(
+                _ConversationAvatar(
+                  name: sender,
+                  avatarUrl: message.avatarUrl,
                   radius: 15,
-                  backgroundColor: colors.secondaryContainer,
-                  foregroundColor: colors.onSecondaryContainer,
-                  child: Text(initial, style: const TextStyle(fontSize: 12)),
                 ),
                 const SizedBox(width: 8),
               ],
               Flexible(child: bubble),
-              if (!incoming) const SizedBox(width: 4),
+              if (!incoming) ...[
+                const SizedBox(width: 8),
+                _ConversationAvatar(
+                  name: '我',
+                  avatarUrl: message.avatarUrl,
+                  radius: 15,
+                ),
+              ],
             ],
           ),
         ],

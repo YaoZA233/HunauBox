@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart';
 import '../models/app_constants.dart';
 import 'package:chilleast_core/chilleast_core.dart';
 import '../providers/exam_provider.dart';
@@ -42,6 +43,11 @@ class _ExamPageState extends ConsumerState<ExamPage> {
         elevation: 0,
         backgroundColor: theme.scaffoldBackgroundColor,
         actions: [
+          IconButton(
+            icon: const Icon(Icons.ios_share_rounded),
+            tooltip: '分享考试安排',
+            onPressed: exams.isEmpty ? null : () => _shareExams(exams),
+          ),
           IconButton(
             icon: const Icon(Icons.add_rounded),
             tooltip: '添加考试',
@@ -88,6 +94,59 @@ class _ExamPageState extends ConsumerState<ExamPage> {
               ),
       ),
     );
+  }
+
+  Future<void> _shareExams(List<ExamScheduleModel> exams) async {
+    final dateTimeFormat = DateFormat('yyyy-MM-dd HH:mm');
+    final lines = <String>['考试安排', ''];
+    for (var index = 0; index < exams.length; index++) {
+      final exam = exams[index];
+      final title = exam.courseName.trim().isNotEmpty
+          ? '${exam.courseName.trim()} · ${exam.title.trim()}'
+          : exam.title.trim();
+      final times = exam.allTimes.isNotEmpty
+          ? exam.allTimes
+          : exam.time == null
+          ? const <DateTime>[]
+          : <DateTime>[exam.time!];
+
+      lines.add('${index + 1}. ${title.isEmpty ? '未命名考试' : title}');
+      if (times.isEmpty) {
+        lines.add('时间：待定');
+      } else {
+        for (var timeIndex = 0; timeIndex < times.length; timeIndex++) {
+          final time = times[timeIndex];
+          final isPrimaryTime = exam.time == null
+              ? timeIndex == 0
+              : time == exam.time;
+          final endTime = isPrimaryTime ? exam.endTime : null;
+          final timeText = endTime != null && endTime.isAfter(time)
+              ? '${dateTimeFormat.format(time)}–${dateTimeFormat.format(endTime)}'
+              : dateTimeFormat.format(time);
+          lines.add('时间：$timeText');
+        }
+      }
+      final location = exam.location?.trim();
+      if (location != null && location.isNotEmpty) {
+        lines.add('地点：$location');
+      }
+      final remarks = exam.remarks?.trim();
+      if (remarks != null && remarks.isNotEmpty) {
+        lines.add('备注：$remarks');
+      }
+      if (index != exams.length - 1) lines.add('');
+    }
+
+    try {
+      await SharePlus.instance.share(
+        ShareParams(text: lines.join('\n'), subject: '考试安排'),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('分享考试安排失败，请稍后重试')));
+    }
   }
 
   Widget _buildErrorCard(BuildContext context, Object error, bool isDark) {
@@ -206,14 +265,15 @@ class _ExamPageState extends ConsumerState<ExamPage> {
         ? theme.cardTheme.color ?? const Color(0xFF1E1E1E)
         : Colors.white;
 
-    final primaryTitle =
-        exam.courseName.isNotEmpty ? exam.courseName : exam.title;
+    final primaryTitle = exam.courseName.isNotEmpty
+        ? exam.courseName
+        : exam.title;
     final secondaryTitle =
         (exam.courseName.isNotEmpty &&
-                exam.title.trim().isNotEmpty &&
-                exam.title.trim() != exam.courseName.trim())
-            ? exam.title.trim()
-            : '';
+            exam.title.trim().isNotEmpty &&
+            exam.title.trim() != exam.courseName.trim())
+        ? exam.title.trim()
+        : '';
     final statusChip = _buildStatusChip(context, exam, isPast);
 
     return Container(
@@ -492,14 +552,9 @@ class _ExamPageState extends ConsumerState<ExamPage> {
               Navigator.pop(dialogCtx);
               await ref.read(examProvider.notifier).deleteExam(exam.id);
               if (!mounted) return;
-              messenger.showSnackBar(
-                const SnackBar(content: Text('已删除考试')),
-              );
+              messenger.showSnackBar(const SnackBar(content: Text('已删除考试')));
             },
-            child: const Text(
-              '删除',
-              style: TextStyle(color: Colors.red),
-            ),
+            child: const Text('删除', style: TextStyle(color: Colors.red)),
           ),
         ],
       ),
@@ -588,7 +643,8 @@ class _ExamPageState extends ConsumerState<ExamPage> {
                       final today = DateTime(now.year, now.month, now.day);
                       final date = await showDatePicker(
                         context: context,
-                        initialDate: selectedTime != null &&
+                        initialDate:
+                            selectedTime != null &&
                                 !selectedTime!.isBefore(today)
                             ? selectedTime!
                             : today,
@@ -625,10 +681,7 @@ class _ExamPageState extends ConsumerState<ExamPage> {
                         prefixIcon: const Icon(Icons.access_time_rounded),
                         suffixIcon: selectedTime != null
                             ? IconButton(
-                                icon: const Icon(
-                                  Icons.clear_rounded,
-                                  size: 20,
-                                ),
+                                icon: const Icon(Icons.clear_rounded, size: 20),
                                 onPressed: () {
                                   setSheetState(() => selectedTime = null);
                                 },
@@ -699,7 +752,9 @@ class _ExamPageState extends ConsumerState<ExamPage> {
                         final messenger = ScaffoldMessenger.of(context);
                         final navigator = Navigator.of(context);
 
-                        await ref.read(examProvider.notifier).addManualExam(
+                        await ref
+                            .read(examProvider.notifier)
+                            .addManualExam(
                               title: effTitle,
                               courseName: effCourse,
                               time: selectedTime!,

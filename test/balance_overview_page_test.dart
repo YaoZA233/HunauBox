@@ -70,6 +70,15 @@ Future<void> revealInSheet(
   await tester.pumpAndSettle();
 }
 
+Future<void> openCardManager(WidgetTester tester, {bool sort = false}) async {
+  await tester.tap(find.byTooltip('管理卡片'));
+  await tester.pumpAndSettle();
+  if (sort) {
+    await tester.tap(find.text('卡片排序'));
+    await tester.pumpAndSettle();
+  }
+}
+
 /// 长按卡片拖起后落到目标卡片上（对应真实用户的自由摆放操作）。
 Future<void> longPressDragOntoCard(
   WidgetTester tester,
@@ -339,17 +348,41 @@ void main() {
     );
     await tester.drag(find.byType(CustomScrollView).first, const Offset(0, 2500));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('添加卡片'));
+    await openCardManager(tester);
     await tester.pumpAndSettle();
     await revealInSheet(tester, find.byTooltip('添加学习通课程大卡'), manageScrollable);
     expect(find.byTooltip('添加学习通课程小卡'), findsOneWidget);
   });
 
-  testWidgets('概览提供排序入口并可查看全部卡片', (tester) async {
+  testWidgets('余额预警与校园卡电费记录从余额工具分别打开', (tester) async {
     await tester.pumpWidget(overviewApp());
     await tester.pumpAndSettle();
-    expect(find.byTooltip('排序'), findsOneWidget);
-    await tester.tap(find.byTooltip('排序'));
+    await tester.tap(find.byTooltip('余额工具'));
+    await tester.pumpAndSettle();
+    expect(find.text('余额预警'), findsOneWidget);
+    expect(find.text('校园卡与电费记录'), findsOneWidget);
+
+    await tester.tap(find.text('余额预警'));
+    await tester.pumpAndSettle();
+    expect(find.text('校园卡余额预警'), findsOneWidget);
+    expect(find.text('余额趋势'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('余额工具'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('校园卡与电费记录'));
+    await tester.pumpAndSettle();
+    expect(find.text('校园卡与电费记录'), findsOneWidget);
+    expect(find.text('校园卡余额预警'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('概览的卡片管理入口可查看和排序全部卡片', (tester) async {
+    await tester.pumpWidget(overviewApp());
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('管理卡片'), findsOneWidget);
+    await openCardManager(tester, sort: true);
     await tester.pumpAndSettle();
     expect(find.text('卡片排序'), findsOneWidget);
     await tester.scrollUntilVisible(
@@ -365,7 +398,7 @@ void main() {
   testWidgets('箭头排序保存后改变概览顺序并在重新进入后恢复', (tester) async {
     await tester.pumpWidget(overviewApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('排序'));
+    await openCardManager(tester, sort: true);
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.byTooltip('上移宿舍电费2'),
@@ -414,7 +447,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(overviewApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('排序'));
+    await openCardManager(tester, sort: true);
     await tester.pumpAndSettle();
     final sourceTile = find.byKey(const ValueKey('manage_homework'));
     final handle = find.descendant(
@@ -447,7 +480,7 @@ void main() {
       tester.getTopLeft(overviewCard('homework')).dx,
       lessThan(tester.getTopLeft(overviewCard('notice')).dx),
     );
-    await tester.tap(find.byTooltip('排序'));
+    await openCardManager(tester, sort: true);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('下移待完成作业'));
     await tester.pumpAndSettle();
@@ -621,12 +654,12 @@ void main() {
       await tester.ensureVisible(overviewCard('electricity_2'));
       expect(tester.takeException(), isNull);
       await tester.scrollUntilVisible(
-        find.byTooltip('排序'),
+        find.byTooltip('管理卡片'),
         -300,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('排序'));
+      await openCardManager(tester, sort: true);
       await tester.pumpAndSettle();
       expect(find.text('卡片排序'), findsOneWidget);
       await tester.scrollUntilVisible(
@@ -825,10 +858,10 @@ void main() {
     expect(overviewCard('exam'), findsNothing);
   });
 
-  testWidgets('新卡片进入排序弹层并可调整保存', (tester) async {
+  testWidgets('卡片管理排序页可调整并保存顺序', (tester) async {
     await tester.pumpWidget(overviewApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('排序'));
+    await openCardManager(tester, sort: true);
     await tester.pumpAndSettle();
     await revealInSheet(
       tester,
@@ -1029,12 +1062,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('窄屏大字体添加面板可选择两种尺寸且无溢出', (tester) async {
+  testWidgets('窄屏大字体的卡片管理添加面板可选择两种尺寸且无溢出', (tester) async {
     await tester.binding.setSurfaceSize(const Size(375, 812));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(overviewApp(textScale: 2));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('添加卡片'));
+    await openCardManager(tester);
     await tester.pumpAndSettle();
     await revealInSheet(tester, find.byTooltip('添加校园卡小卡'), manageScrollable);
     expect(find.byTooltip('添加校园卡大卡'), findsOneWidget);
@@ -1049,10 +1082,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('加号弹层可添加同内容的大卡与小卡副本并持久化', (tester) async {
+  testWidgets('卡片管理可添加同内容的大卡与小卡副本并持久化', (tester) async {
     await tester.pumpWidget(overviewApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('添加卡片'));
+    await openCardManager(tester);
     await tester.pumpAndSettle();
     expect(find.text('管理卡片'), findsOneWidget);
     await revealInSheet(tester, find.byTooltip('添加校园卡大卡'), manageScrollable);
@@ -1072,10 +1105,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('加号弹层移除卡片后概览不再显示该卡片', (tester) async {
+  testWidgets('卡片管理移除卡片后概览不再显示该卡片', (tester) async {
     await tester.pumpWidget(overviewApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('添加卡片'));
+    await openCardManager(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.text('卡片排序'));
     await tester.pumpAndSettle();

@@ -73,9 +73,16 @@ class _NoticePageState extends ConsumerState<NoticePage>
 
     final filteredMessages = _filterMessages(noticeState.messages);
     final unread = filteredMessages.where(_isUnread).toList();
-    final visibleMessages = _selectedFilter == 0
-        ? filteredMessages
-        : unread;
+    final savedIds = noticeState.savedNoticeIds;
+    final saved = filteredMessages.where((message) {
+      return savedIds.contains(message.idCode) ||
+          savedIds.contains(message.uuid);
+    }).toList();
+    final visibleMessages = switch (_selectedFilter) {
+      1 => unread,
+      2 => saved,
+      _ => filteredMessages,
+    };
 
     return RefreshIndicator(
       onRefresh: _refresh,
@@ -113,6 +120,7 @@ class _NoticePageState extends ConsumerState<NoticePage>
               hasScrollBody: false,
               child: _buildEmptyState(
                 showUnreadOnly: _selectedFilter == 1,
+                showSavedOnly: _selectedFilter == 2,
                 hasSearch: _searchQuery.trim().isNotEmpty,
               ),
             )
@@ -123,7 +131,10 @@ class _NoticePageState extends ConsumerState<NoticePage>
                 delegate: SliverChildBuilderDelegate(
                   (context, index) => _NoticeItem(
                     message: visibleMessages[index],
+                    isSaved: savedIds.contains(visibleMessages[index].idCode) ||
+                        savedIds.contains(visibleMessages[index].uuid),
                     onTap: () => _openNotice(visibleMessages[index]),
+                    onToggleSaved: () => _toggleSaved(visibleMessages[index]),
                   ),
                   childCount: visibleMessages.length,
                 ),
@@ -265,8 +276,9 @@ class _NoticePageState extends ConsumerState<NoticePage>
     final colors = Theme.of(context).colorScheme;
     return SegmentedButton<int>(
       segments: [
-        ButtonSegment(value: 0, label: Text('全部')),
-        ButtonSegment(value: 1, label: Text('未读')),
+        const ButtonSegment(value: 0, label: Text('全部')),
+        const ButtonSegment(value: 1, label: Text('未读')),
+        const ButtonSegment(value: 2, label: Text('收藏')),
       ],
       selected: {_selectedFilter},
       showSelectedIcon: false,
@@ -284,6 +296,7 @@ class _NoticePageState extends ConsumerState<NoticePage>
 
   Widget _buildEmptyState({
     required bool showUnreadOnly,
+    required bool showSavedOnly,
     required bool hasSearch,
   }) {
     final colors = Theme.of(context).colorScheme;
@@ -294,7 +307,9 @@ class _NoticePageState extends ConsumerState<NoticePage>
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              showUnreadOnly
+              showSavedOnly
+                  ? Icons.bookmark_border_rounded
+                  : showUnreadOnly
                   ? Icons.mark_email_read_outlined
                   : Icons.notifications_none_rounded,
               size: 44,
@@ -304,6 +319,8 @@ class _NoticePageState extends ConsumerState<NoticePage>
             Text(
               hasSearch
                   ? '没有找到匹配的通知'
+                  : showSavedOnly
+                  ? '还没有收藏通知'
                   : showUnreadOnly
                   ? '暂时没有未读通知'
                   : '暂无通知',
@@ -311,7 +328,11 @@ class _NoticePageState extends ConsumerState<NoticePage>
             ),
             const SizedBox(height: 6),
             Text(
-              hasSearch ? '换个关键词或缩短搜索词试试' : '下拉即可同步最新消息',
+              hasSearch
+                  ? '换个关键词或缩短搜索词试试'
+                  : showSavedOnly
+                  ? '点通知右侧的书签，稍后可在这里查看'
+                  : '下拉即可同步最新消息',
               style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
             ),
           ],
@@ -384,13 +405,28 @@ class _NoticePageState extends ConsumerState<NoticePage>
   }
 
   bool _isUnread(MessageModel message) => !message.isRead || message.hasRedDot;
+
+  Future<void> _toggleSaved(MessageModel message) async {
+    final success = await ref.read(noticeProvider.notifier).toggleSaved(message);
+    if (!mounted || success) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('收藏保存失败，请稍后重试')),
+    );
+  }
 }
 
 class _NoticeItem extends StatelessWidget {
   final MessageModel message;
+  final bool isSaved;
   final VoidCallback onTap;
+  final VoidCallback onToggleSaved;
 
-  const _NoticeItem({required this.message, required this.onTap});
+  const _NoticeItem({
+    required this.message,
+    required this.isSaved,
+    required this.onTap,
+    required this.onToggleSaved,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -481,11 +517,16 @@ class _NoticeItem extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 4),
-              Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: Icon(Icons.chevron_right, size: 18, color: colors.outline),
+              IconButton(
+                tooltip: isSaved ? '取消收藏' : '收藏通知',
+                onPressed: onToggleSaved,
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                  color: isSaved ? colors.primary : colors.outline,
+                ),
               ),
+              Icon(Icons.chevron_right, size: 18, color: colors.outline),
             ],
           ),
         ),

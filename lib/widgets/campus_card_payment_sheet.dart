@@ -52,6 +52,7 @@ class _CampusCardPaymentSheetState extends ConsumerState<CampusCardPaymentSheet>
   bool _statusCheckInFlight = false;
   bool _primaryPaymentConfirmed = false;
   bool _needsWeChatWebViewFallback = false;
+  bool _closeConfirmationOpen = false;
   String? _error;
   String? _secondaryError;
   String? _htmlForm;
@@ -162,7 +163,7 @@ class _CampusCardPaymentSheetState extends ConsumerState<CampusCardPaymentSheet>
       }
 
       if (result.isPending && isManual) {
-        if (await _cardBalanceIncreased()) {
+        if (await _cardBalanceReflectsPayment()) {
           await _handlePrimaryPaymentSuccess();
           return;
         }
@@ -188,7 +189,7 @@ class _CampusCardPaymentSheetState extends ConsumerState<CampusCardPaymentSheet>
     _statusCheckInFlight = true;
     if (isManual && mounted) setState(() => _isCheckingResult = true);
     try {
-      if (await _cardBalanceIncreased()) {
+      if (await _cardBalanceReflectsPayment()) {
         await _handlePrimaryPaymentSuccess();
       } else if (isManual) {
         _showMessage('暂未检测到支付宝充值到账，请稍后再确认');
@@ -202,15 +203,23 @@ class _CampusCardPaymentSheetState extends ConsumerState<CampusCardPaymentSheet>
     }
   }
 
-  Future<bool> _cardBalanceIncreased() async {
+  Future<bool> _cardBalanceReflectsPayment() async {
     final oldBalance = double.tryParse(widget.info.balance);
-    if (oldBalance == null) return false;
+    final paymentAmount = double.tryParse(widget.amount);
+    if (oldBalance == null || paymentAmount == null || paymentAmount <= 0) {
+      return false;
+    }
     final info = await ref
         .read(campusApiProvider)
         .campusCard
         .fetchRechargeInfo(forceRefresh: true);
     final newBalance = double.tryParse(info.balance);
-    return newBalance != null && newBalance > oldBalance;
+    if (newBalance == null) return false;
+
+    final oldCents = (oldBalance * 100).round();
+    final paymentCents = (paymentAmount * 100).round();
+    final newCents = (newBalance * 100).round();
+    return newCents >= oldCents + paymentCents;
   }
 
   Future<void> _handlePrimaryPaymentSuccess() async {
@@ -229,10 +238,7 @@ class _CampusCardPaymentSheetState extends ConsumerState<CampusCardPaymentSheet>
           _isPaying = false;
         });
       }
-      ref
-          .read(campusApiProvider)
-          .campusCard
-          .fetchRechargeInfo(forceRefresh: true);
+      await _refreshCardInfoAfterSuccess();
       return;
     }
 
@@ -251,10 +257,7 @@ class _CampusCardPaymentSheetState extends ConsumerState<CampusCardPaymentSheet>
           _isSuccess = true;
         });
       }
-      ref
-          .read(campusApiProvider)
-          .campusCard
-          .fetchRechargeInfo(forceRefresh: true);
+      await _refreshCardInfoAfterSuccess();
     } catch (e) {
       _logger.e('校园卡到账后的电费充值失败: $e');
       if (mounted) {
@@ -263,6 +266,19 @@ class _CampusCardPaymentSheetState extends ConsumerState<CampusCardPaymentSheet>
           _secondaryError = e.toString().replaceFirst('Exception: ', '');
         });
       }
+    }
+  }
+
+  Future<void> _refreshCardInfoAfterSuccess() async {
+    try {
+      await ref
+          .read(campusApiProvider)
+          .campusCard
+          .fetchRechargeInfo(forceRefresh: true);
+    } catch (e) {
+      // The payment is already confirmed; a refresh failure must not turn it
+      // into a failed payment or leave an unhandled asynchronous error.
+      _logger.w('支付成功后刷新校园卡余额失败: $e');
     }
   }
 
@@ -279,7 +295,7 @@ class _CampusCardPaymentSheetState extends ConsumerState<CampusCardPaymentSheet>
           '#Intent;scheme=${uri.scheme};package=com.eg.android.AlipayGphone;end',
         );
         if (intent != null) {
-          return launchUrl(intent, mode: LaunchMode.externalApplication);
+          return await launchUrl(intent, mode: LaunchMode.externalApplication);
         }
       }
     } catch (e) {
@@ -309,202 +325,269 @@ class _CampusCardPaymentSheetState extends ConsumerState<CampusCardPaymentSheet>
         ? '等待支付结果'
         : '${_isWeChat ? '微信' : '支付宝'}支付确认';
 
-    return SafeArea(
-      top: false,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  _isSuccess
-                      ? Icons.check_circle_outline
-                      : _secondaryError != null
-                      ? Icons.warning_amber_rounded
-                      : _isExecutingSecondary
-                      ? Icons.sync_rounded
-                      : Icons.payment_outlined,
-                  color: _secondaryError != null ? Colors.orange : _themeColor,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
+    final waitingForChainedPayment =
+        _isPaying && widget.onCardRechargeSuccess != null;
+    return PopScope<Object?>(
+      canPop: !_isExecutingSecondary && !waitingForChainedPayment,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        if (_isExecutingSecondary) {
+          _showMessage('电费充值正在处理中，请等待结果');
+        } else if (waitingForChainedPayment) {
+          unawaited(_confirmCloseWhilePaymentPending());
+        }
+      },
+      child: SafeArea(
+        top: false,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    _isSuccess
+                        ? Icons.check_circle_outline
+                        : _secondaryError != null
+                        ? Icons.warning_amber_rounded
+                        : _isExecutingSecondary
+                        ? Icons.sync_rounded
+                        : Icons.payment_outlined,
+                    color: _secondaryError != null
+                        ? Colors.orange
+                        : _themeColor,
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            Text(
-              '¥${widget.amount}',
-              style: const TextStyle(fontSize: 34, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '${widget.merchantName} · ${widget.info.name}',
-              style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 16),
-              Text(
-                '支付失败：$_error',
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
-            ],
-            if (_secondaryError != null) ...[
-              const SizedBox(height: 16),
-              Text(
-                '第三方充值已进入校园卡，但自动缴电费失败：$_secondaryError\n可直接重试缴费，不会再次发起微信或支付宝充值。',
-                style: TextStyle(color: theme.colorScheme.error, height: 1.45),
-              ),
-            ],
-            if ((_isPaying || _isExecutingSecondary) && !_isSuccess) ...[
-              const SizedBox(height: 26),
-              Center(
-                child: Column(
-                  children: [
-                    CampusLoadingMark(size: 36, color: _themeColor),
-                    const SizedBox(height: 14),
-                    Text(
-                      _isExecutingSecondary
-                          ? '校园卡已到账，正在缴纳电费，请勿关闭'
-                          : '请在${_isWeChat ? '微信' : '支付宝'}中完成支付',
-                      textAlign: TextAlign.center,
-                    ),
-                    if (_isPaying && !_isExecutingSecondary) ...[
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: _isCheckingResult
-                            ? null
-                            : () => _isWeChat
-                                  ? _checkWeChatStatus()
-                                  : _checkAlipayStatus(),
-                        icon: _isCheckingResult
-                            ? const SizedBox(
-                                width: 14,
-                                height: 14,
-                                child: CampusLoadingMark(size: 14),
-                              )
-                            : const Icon(Icons.check_rounded, size: 18),
-                        label: Text(_isCheckingResult ? '正在确认' : '我已完成支付'),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
                       ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 22),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                if (_isConfirming)
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('取消'),
-                  ),
-                if (_isConfirming)
-                  FilledButton(
-                    onPressed: _startPayment,
-                    style: FilledButton.styleFrom(backgroundColor: _themeColor),
-                    child: const Text('确认支付'),
-                  ),
-                if (_secondaryError != null) ...[
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('稍后处理'),
-                  ),
-                  FilledButton(
-                    onPressed: _finishOrRunSecondary,
-                    child: const Text('重试缴电费'),
-                  ),
-                ] else if (_isSuccess || _error != null)
-                  FilledButton(
-                    onPressed: () => Navigator.pop(context, _isSuccess),
-                    child: const Text('完成'),
-                  ),
-              ],
-            ),
-            if (!_isSuccess &&
-                (_htmlForm != null || _needsWeChatWebViewFallback))
-              SizedBox(
-                width: 1,
-                height: 1,
-                child: Opacity(
-                  opacity: 0.01,
-                  child: InAppWebView(
-                    initialData: _htmlForm == null
-                        ? null
-                        : InAppWebViewInitialData(data: _htmlForm!),
-                    initialUrlRequest:
-                        _htmlForm == null &&
-                            _needsWeChatWebViewFallback &&
-                            _weChatOrder != null
-                        ? URLRequest(
-                            url: WebUri(_weChatOrder!.mwebUrl),
-                            headers: {
-                              'Referer': 'https://fin-serv.hunau.edu.cn/',
-                            },
-                          )
-                        : null,
-                    initialSettings: InAppWebViewSettings(
-                      javaScriptEnabled: true,
-                      domStorageEnabled: true,
-                      useShouldOverrideUrlLoading: true,
-                      supportMultipleWindows: true,
-                      javaScriptCanOpenWindowsAutomatically: true,
-                      userAgent: AppConstants.campusCardUA,
                     ),
-                    onLoadStart: (controller, url) => _handlePaymentUrl(url),
-                    onLoadStop: (controller, url) => _handlePaymentUrl(url),
-                    shouldOverrideUrlLoading: (controller, action) async {
-                      final uri = action.request.url;
-                      if (uri == null) return NavigationActionPolicy.ALLOW;
-                      if (uri.path.contains('paySuccess')) {
-                        await _handlePrimaryPaymentSuccess();
-                        return NavigationActionPolicy.CANCEL;
-                      }
-                      if (uri.scheme != 'http' && uri.scheme != 'https') {
-                        await _launchExternal(uri, '支付网页');
-                        return NavigationActionPolicy.CANCEL;
-                      }
-                      return NavigationActionPolicy.ALLOW;
-                    },
-                    onCreateWindow: (controller, action) async {
-                      final uri = action.request.url;
-                      if (uri == null) return false;
-                      if (uri.scheme != 'http' && uri.scheme != 'https') {
-                        await _launchExternal(uri, '支付弹窗');
-                      } else {
-                        await controller.loadUrl(
-                          urlRequest: URLRequest(url: uri),
-                        );
-                      }
-                      return false;
-                    },
                   ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Text(
+                '¥${widget.amount}',
+                style: const TextStyle(
+                  fontSize: 34,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
-          ],
+              const SizedBox(height: 6),
+              Text(
+                '${widget.merchantName} · ${widget.info.name}',
+                style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 16),
+                Text(
+                  '支付失败：$_error',
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ],
+              if (_secondaryError != null) ...[
+                const SizedBox(height: 16),
+                Text(
+                  '第三方充值已进入校园卡，但自动缴电费失败：$_secondaryError\n可直接重试缴费，不会再次发起微信或支付宝充值。',
+                  style: TextStyle(
+                    color: theme.colorScheme.error,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+              if ((_isPaying || _isExecutingSecondary) && !_isSuccess) ...[
+                const SizedBox(height: 26),
+                Center(
+                  child: Column(
+                    children: [
+                      CampusLoadingMark(size: 36, color: _themeColor),
+                      const SizedBox(height: 14),
+                      Text(
+                        _isExecutingSecondary
+                            ? '校园卡已到账，正在缴纳电费，请勿关闭'
+                            : '请在${_isWeChat ? '微信' : '支付宝'}中完成支付',
+                        textAlign: TextAlign.center,
+                      ),
+                      if (_isPaying && !_isExecutingSecondary) ...[
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: _isCheckingResult
+                              ? null
+                              : () => _isWeChat
+                                    ? _checkWeChatStatus()
+                                    : _checkAlipayStatus(),
+                          icon: _isCheckingResult
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CampusLoadingMark(size: 14),
+                                )
+                              : const Icon(Icons.check_rounded, size: 18),
+                          label: Text(_isCheckingResult ? '正在确认' : '我已完成支付'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 22),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (_isConfirming)
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('取消'),
+                    ),
+                  if (_isConfirming)
+                    FilledButton(
+                      onPressed: _startPayment,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _themeColor,
+                      ),
+                      child: const Text('确认支付'),
+                    ),
+                  if (_secondaryError != null) ...[
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('稍后处理'),
+                    ),
+                    FilledButton(
+                      onPressed: _finishOrRunSecondary,
+                      child: const Text('重试缴电费'),
+                    ),
+                  ] else if (_isSuccess || _error != null)
+                    FilledButton(
+                      onPressed: () => Navigator.pop(context, _isSuccess),
+                      child: const Text('完成'),
+                    ),
+                ],
+              ),
+              if (!_isSuccess &&
+                  (_htmlForm != null || _needsWeChatWebViewFallback))
+                SizedBox(
+                  width: 1,
+                  height: 1,
+                  child: Opacity(
+                    opacity: 0.01,
+                    child: InAppWebView(
+                      initialData: _htmlForm == null
+                          ? null
+                          : InAppWebViewInitialData(data: _htmlForm!),
+                      initialUrlRequest:
+                          _htmlForm == null &&
+                              _needsWeChatWebViewFallback &&
+                              _weChatOrder != null
+                          ? URLRequest(
+                              url: WebUri(_weChatOrder!.mwebUrl),
+                              headers: {
+                                'Referer': 'https://fin-serv.hunau.edu.cn/',
+                              },
+                            )
+                          : null,
+                      initialSettings: InAppWebViewSettings(
+                        javaScriptEnabled: true,
+                        domStorageEnabled: true,
+                        useShouldOverrideUrlLoading: true,
+                        supportMultipleWindows: true,
+                        javaScriptCanOpenWindowsAutomatically: true,
+                        userAgent: AppConstants.campusCardUA,
+                      ),
+                      onLoadStart: (controller, url) => _handlePaymentUrl(url),
+                      onLoadStop: (controller, url) => _handlePaymentUrl(url),
+                      shouldOverrideUrlLoading: (controller, action) async {
+                        final uri = action.request.url;
+                        if (uri == null) return NavigationActionPolicy.ALLOW;
+                        if (uri.path.contains('paySuccess')) {
+                          await _verifyPaymentAfterRedirect();
+                          return NavigationActionPolicy.CANCEL;
+                        }
+                        if (uri.scheme != 'http' && uri.scheme != 'https') {
+                          await _launchExternal(uri, '支付网页');
+                          return NavigationActionPolicy.CANCEL;
+                        }
+                        return NavigationActionPolicy.ALLOW;
+                      },
+                      onCreateWindow: (controller, action) async {
+                        final uri = action.request.url;
+                        if (uri == null) return false;
+                        if (uri.scheme != 'http' && uri.scheme != 'https') {
+                          await _launchExternal(uri, '支付弹窗');
+                        } else {
+                          await controller.loadUrl(
+                            urlRequest: URLRequest(url: uri),
+                          );
+                        }
+                        return false;
+                      },
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
 
+  Future<void> _confirmCloseWhilePaymentPending() async {
+    if (_closeConfirmationOpen || !mounted) return;
+    _closeConfirmationOpen = true;
+    try {
+      final shouldClose = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('仍要关闭支付？'),
+          content: const Text(
+            '校园卡充值还在确认中。现在关闭后，应用无法继续自动缴电费；若校园卡之后到账，请回到电费页面手动完成电费充值。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('继续等待'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('仍要关闭'),
+            ),
+          ],
+        ),
+      );
+      if (shouldClose == true && mounted) {
+        if (_isExecutingSecondary) {
+          _showMessage('电费充值正在处理中，请等待结果');
+        } else {
+          Navigator.of(context).pop();
+        }
+      }
+    } finally {
+      _closeConfirmationOpen = false;
+    }
+  }
+
   Future<void> _handlePaymentUrl(WebUri? url) async {
     if (url?.path.contains('paySuccess') == true) {
-      await _handlePrimaryPaymentSuccess();
+      await _verifyPaymentAfterRedirect();
+    }
+  }
+
+  Future<void> _verifyPaymentAfterRedirect() async {
+    if (!_isPaying || _primaryPaymentConfirmed || _isExecutingSecondary) return;
+    if (_isWeChat) {
+      await _checkWeChatStatus(isManual: false);
+    } else {
+      await _checkAlipayStatus(isManual: false);
     }
   }
 }

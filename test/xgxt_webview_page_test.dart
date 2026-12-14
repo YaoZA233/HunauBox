@@ -12,13 +12,11 @@ class FakeXgxtLogin {
   final Future<bool> Function() prepare;
   int calls = 0;
   int publications = 0;
-  @override
   Future<bool> ensureSession() {
     calls++;
     return prepare();
   }
 
-  @override
   Future<void> publishBrowserSession() async {
     publications++;
   }

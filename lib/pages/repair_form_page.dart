@@ -7,10 +7,12 @@ import '../widgets/campus_loading_mark.dart';
 class RepairFormPage extends StatefulWidget {
   final RepairGateway service;
   final RepairCatalog catalog;
+  final RepairOrder? draftOrder;
   const RepairFormPage({
     super.key,
     required this.service,
     required this.catalog,
+    this.draftOrder,
   });
   @override
   State<RepairFormPage> createState() => _RepairFormPageState();
@@ -44,7 +46,9 @@ class _RepairFormPageState extends State<RepairFormPage> {
       _error = null;
     });
     try {
-      final session = await widget.service.loadForm(widget.catalog);
+      final session = widget.draftOrder == null
+          ? await widget.service.loadForm(widget.catalog)
+          : await widget.service.loadDraftForm(widget.draftOrder!);
       if (!mounted) return;
       for (final c in _controllers.values) {
         c.dispose();
@@ -69,6 +73,19 @@ class _RepairFormPageState extends State<RepairFormPage> {
           _choices[field.name] = RepairChoice(id, text);
         }
         _controllers[field.name] = TextEditingController(text: text);
+      }
+      if (widget.draftOrder != null) {
+        for (final field in session.fields.where((field) => field.isUpload)) {
+          try {
+            final files = await widget.service.fetchDraftAttachments(
+              session.instanceId,
+              field.name,
+            );
+            if (files.isNotEmpty) _attachments[field.name] = files;
+          } catch (_) {
+            // Keep the draft editable even if attachment previews cannot load.
+          }
+        }
       }
       setState(() => _session = session);
     } catch (e) {
@@ -230,16 +247,15 @@ class _RepairFormPageState extends State<RepairFormPage> {
     }
   }
 
-  Future<void> _submit() async {
-    if (_busy || _activeField != null || !_form.currentState!.validate()) {
-      return;
-    }
+  Future<void> _submit({bool saveDraft = false}) async {
+    if (_busy || _activeField != null) return;
+    if (!saveDraft && !_form.currentState!.validate()) return;
     final values = <String, dynamic>{};
     for (final field in _session!.fields) {
       if (field.hidden || field.readonly) continue;
       if (field.isUpload) {
         final files = _attachments[field.name] ?? [];
-        if (field.required && files.isEmpty) {
+        if (!saveDraft && field.required && files.isEmpty) {
           _message('请上传${field.label}');
           return;
         }
@@ -251,10 +267,10 @@ class _RepairFormPageState extends State<RepairFormPage> {
     }
     setState(() => _busy = true);
     try {
-      await widget.service.submit(_session!, values);
+      await widget.service.submit(_session!, values, isDraft: saveDraft);
       if (mounted) {
-        _message('报修已提交');
-        Navigator.pop(context, true);
+        _message(saveDraft ? '草稿已保存' : '报修已提交');
+        Navigator.pop(context, saveDraft ? 'draft' : 'submitted');
       }
     } catch (e) {
       if (mounted) _message('$e');
@@ -347,7 +363,9 @@ class _RepairFormPageState extends State<RepairFormPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.catalog.title)),
+    appBar: AppBar(
+      title: Text(widget.draftOrder == null ? widget.catalog.title : '编辑报修草稿'),
+    ),
     body: _loading
         ? const Center(child: CampusLoadingMark(size: 36))
         : _error != null
@@ -377,6 +395,16 @@ class _RepairFormPageState extends State<RepairFormPage> {
                   const SizedBox(height: 20),
                   for (final field in _session!.fields)
                     if (!field.hidden) _field(field),
+                  if (_session!.saveDraftActionId != null) ...[
+                    OutlinedButton.icon(
+                      onPressed: _busy || _activeField != null
+                          ? null
+                          : () => _submit(saveDraft: true),
+                      icon: const Icon(Icons.save_outlined),
+                      label: const Text('保存草稿'),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   FilledButton.icon(
                     onPressed: _busy || _activeField != null ? null : _submit,
                     icon: _busy

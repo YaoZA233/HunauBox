@@ -8,6 +8,7 @@ import '../providers/campus_api_provider.dart';
 import '../services/app_cookie_manager.dart';
 import '../services/agent_settings_store.dart';
 import '../services/agent_conversation_store.dart';
+import '../services/agent_memory_store.dart';
 import '../services/secure_storage_helper.dart';
 import 'about_page.dart';
 import 'help_feedback_page.dart';
@@ -35,6 +36,7 @@ class ProfilePage extends StatelessWidget {
     final container = ProviderScope.containerOf(context, listen: false);
     final agentSettings = container.read(agentSettingsProvider);
     final conversations = container.read(agentConversationsProvider);
+    final memories = container.read(agentMemoriesProvider);
     final api = container.read(campusApiProvider);
     await localCampusApiSession.stop();
     await api.logout(clearCredentials: true);
@@ -52,6 +54,15 @@ class ProfilePage extends StatelessWidget {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('聊天记录清除失败，请在 Agent 历史中重试删除')),
         );
+      }
+    }
+    try {
+      await memories.clear();
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Agent 记忆清除失败，请在设置中重试')));
       }
     }
     await storage.clearAll();

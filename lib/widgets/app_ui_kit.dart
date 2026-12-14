@@ -31,7 +31,9 @@ class AppRadius {
   static const BorderRadius roundedMd = BorderRadius.all(Radius.circular(md));
   static const BorderRadius roundedLg = BorderRadius.all(Radius.circular(lg));
   static const BorderRadius roundedXl = BorderRadius.all(Radius.circular(xl));
-  static const BorderRadius roundedFull = BorderRadius.all(Radius.circular(full));
+  static const BorderRadius roundedFull = BorderRadius.all(
+    Radius.circular(full),
+  );
 }
 
 /// ---------------------------------------------------------------------------
@@ -39,15 +41,10 @@ class AppRadius {
 /// 去除厚重 AI 味毛玻璃，采用极细 1px 微妙边框与克制浅层投影
 /// ---------------------------------------------------------------------------
 
-enum AppCardVariant {
-  /// 细描边扁平风格 (Forui 经典风格)
-  outlined,
-  /// 浅色填充微投影风格 (TDesign 经典卡片)
-  elevated,
-  /// 纯填充风格 (Secondary / Tonal)
-  filled,
-}
+enum AppCardVariant { outlined, elevated, filled }
 
+/// Compatibility wrapper for existing sections. It deliberately renders as a
+/// flat layout: spacing and dividers establish hierarchy instead of card shells.
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
@@ -72,77 +69,20 @@ class AppCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final radius = borderRadius ?? AppRadius.roundedLg;
-
-    Color bg;
-    Border? border;
-    List<BoxShadow>? shadows;
-
-    switch (variant) {
-      case AppCardVariant.outlined:
-        bg = color ?? (isDark ? colors.surfaceContainerLow : colors.surface);
-        border = Border.all(
-          color: borderColor ?? colors.outlineVariant.withValues(alpha: isDark ? 0.35 : 0.7),
-          width: 1.0,
-        );
-        shadows = isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.02),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ];
-        break;
-      case AppCardVariant.elevated:
-        bg = color ?? (isDark ? colors.surfaceContainer : colors.surface);
-        border = Border.all(
-          color: borderColor ?? colors.outlineVariant.withValues(alpha: isDark ? 0.25 : 0.5),
-          width: 1.0,
-        );
-        shadows = [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ];
-        break;
-      case AppCardVariant.filled:
-        bg = color ?? colors.surfaceContainerHighest.withValues(alpha: 0.45);
-        border = null;
-        shadows = null;
-        break;
-    }
-
-    Widget content = Container(
-      margin: margin,
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: radius,
-        border: border,
-        boxShadow: shadows,
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: Padding(
-          padding: padding,
-          child: child,
-        ),
-      ),
+    Widget content = Padding(
+      padding: margin ?? EdgeInsets.zero,
+      child: Padding(padding: padding, child: child),
     );
-
+    if (color != null) {
+      content = ColoredBox(color: color!, child: content);
+    }
     if (onTap != null) {
       content = AppPressable(
         onTap: onTap,
-        borderRadius: radius,
+        borderRadius: BorderRadius.zero,
         child: content,
       );
     }
-
     return content;
   }
 }
@@ -151,14 +91,7 @@ class AppCard extends StatelessWidget {
 /// AppBadge: 状态徽章 / 标签 (参考 TDesign TDTag 与 Forui FBadge)
 /// ---------------------------------------------------------------------------
 
-enum AppBadgeVariant {
-  primary,
-  secondary,
-  success,
-  warning,
-  error,
-  neutral,
-}
+enum AppBadgeVariant { primary, secondary, success, warning, error, neutral }
 
 class AppBadge extends StatelessWidget {
   const AppBadge({
@@ -213,10 +146,7 @@ class AppBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: AppRadius.roundedSm,
-        border: Border.all(
-          color: fg.withValues(alpha: 0.16),
-          width: 0.8,
-        ),
+        border: Border.all(color: fg.withValues(alpha: 0.16), width: 0.8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -226,10 +156,7 @@ class AppBadge extends StatelessWidget {
             Container(
               width: 5,
               height: 5,
-              decoration: BoxDecoration(
-                color: fg,
-                shape: BoxShape.circle,
-              ),
+              decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
             ),
             const SizedBox(width: 4),
           ] else if (icon != null) ...[
@@ -283,37 +210,28 @@ class AppCellGroup extends StatelessWidget {
         children: [
           if (title != null && title!.isNotEmpty) ...[
             Padding(
-              padding: const EdgeInsets.only(
-                left: AppSpacing.xs,
-                bottom: AppSpacing.sm,
-              ),
+              padding: const EdgeInsets.only(left: 4, bottom: AppSpacing.sm),
               child: Text(
                 title!,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   color: colors.onSurfaceVariant,
-                  letterSpacing: 0.3,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
           ],
-          AppCard(
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
             padding: EdgeInsets.zero,
-            child: ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              padding: EdgeInsets.zero,
-              itemCount: cells.length,
-              separatorBuilder: (context, index) => Divider(
-                height: 1,
-                thickness: 0.7,
-                indent: 56,
-                endIndent: 0,
-                color: colors.outlineVariant.withValues(alpha: 0.35),
-              ),
-              itemBuilder: (context, index) => cells[index],
+            itemCount: cells.length,
+            separatorBuilder: (context, index) => Divider(
+              height: 1,
+              thickness: 0.7,
+              indent: 52,
+              color: colors.outlineVariant.withValues(alpha: 0.55),
             ),
+            itemBuilder: (context, index) => cells[index],
           ),
         ],
       ),
@@ -355,25 +273,15 @@ class AppCell extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.lg,
-            vertical: AppSpacing.md,
+            vertical: AppSpacing.sm + 2,
           ),
           child: Row(
             children: [
               if (icon != null) ...[
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: effectiveIconColor.withValues(alpha: 0.08),
-                    borderRadius: AppRadius.roundedMd,
-                  ),
-                  child: Center(
-                    child: Icon(
-                      icon,
-                      size: 20,
-                      color: effectiveIconColor,
-                    ),
-                  ),
+                SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: Icon(icon, size: 21, color: effectiveIconColor),
                 ),
                 const SizedBox(width: AppSpacing.md),
               ],
@@ -389,7 +297,7 @@ class AppCell extends StatelessWidget {
                             title,
                             style: TextStyle(
                               fontSize: 15,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                               color: colors.onSurface,
                             ),
                             maxLines: 1,
@@ -483,11 +391,7 @@ class AppServiceItem extends StatelessWidget {
                   ),
                 ),
                 child: Center(
-                  child: Icon(
-                    icon,
-                    size: 22,
-                    color: colors.onSurface,
-                  ),
+                  child: Icon(icon, size: 22, color: colors.onSurface),
                 ),
               ),
               if (badge != null)
@@ -495,12 +399,18 @@ class AppServiceItem extends StatelessWidget {
                   top: -4,
                   right: -6,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 1,
+                    ),
                     decoration: BoxDecoration(
                       color: colors.error,
                       borderRadius: AppRadius.roundedFull,
                     ),
-                    constraints: const BoxConstraints(minWidth: 14, minHeight: 14),
+                    constraints: const BoxConstraints(
+                      minWidth: 14,
+                      minHeight: 14,
+                    ),
                     child: Text(
                       badge!,
                       style: const TextStyle(

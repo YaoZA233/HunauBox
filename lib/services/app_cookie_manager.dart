@@ -312,4 +312,31 @@ class AppCookieManager {
     }
     return null;
   }
+
+  /// Returns the session cookie only for Chaoxing image hosts. The URL is
+  /// validated here so callers cannot accidentally forward these credentials
+  /// to an unrelated image server.
+  Future<String?> getChaoxingImageCookieHeader(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != 'https') return null;
+    final host = uri.host.toLowerCase();
+    final allowedHost =
+        host == 'chaoxing.com' ||
+        host.endsWith('.chaoxing.com') ||
+        host == 'cldisk.com' ||
+        host.endsWith('.cldisk.com');
+    if (!allowedHost) return null;
+
+    try {
+      await initialize();
+      final cookies = await dioCookieJar.loadForRequest(uri);
+      if (cookies.isEmpty) return null;
+      return cookies
+          .map((cookie) => '${cookie.name}=${cookie.value}')
+          .join('; ');
+    } catch (e) {
+      _logger.w('Failed to load Chaoxing image cookies for $host: $e');
+      return null;
+    }
+  }
 }

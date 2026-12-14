@@ -13,9 +13,9 @@ class EmptyClassroomPage extends ConsumerStatefulWidget {
 }
 
 class _EmptyClassroomPageState extends ConsumerState<EmptyClassroomPage> {
-
   ClassroomInquiryOptions? _options;
   bool _loadingOptions = true;
+  bool _loadingBuildings = false;
   bool _searching = false;
   bool _hasSearched = false;
   String? _errorMessage;
@@ -23,7 +23,11 @@ class _EmptyClassroomPageState extends ConsumerState<EmptyClassroomPage> {
 
   ClassroomBuilding? _selectedBuilding;
   ClassroomNode? _selectedNode;
+  ClassroomCampus? _selectedCampus;
+  ClassroomTypeOption? _selectedRoomType;
+  List<ClassroomBuilding> _buildings = [];
   DateTime _selectedDate = DateTime.now();
+  int _buildingRequest = 0;
 
   String _formatDate(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -41,11 +45,15 @@ class _EmptyClassroomPageState extends ConsumerState<EmptyClassroomPage> {
     });
 
     try {
-      final options = await ref.read(campusApiProvider).classrooms.fetchOptions();
+      final options = await ref
+          .read(campusApiProvider)
+          .classrooms
+          .fetchOptions();
       if (!mounted) return;
 
       setState(() {
         _options = options;
+        _buildings = options.buildings;
         _loadingOptions = false;
         _selectedBuilding = options.buildings.isNotEmpty
             ? options.buildings.first
@@ -92,6 +100,7 @@ class _EmptyClassroomPageState extends ConsumerState<EmptyClassroomPage> {
             date: _formatDate(_selectedDate),
             nodeId: _selectedNode!.nodeId,
             buildingId: _selectedBuilding!.buildingId,
+            roomTypeCode: _selectedRoomType?.code ?? '',
           );
 
       if (!mounted) return;
@@ -105,6 +114,39 @@ class _EmptyClassroomPageState extends ConsumerState<EmptyClassroomPage> {
       setState(() {
         _searching = false;
         _errorMessage = '查询失败，请检查登录状态后重试';
+      });
+    }
+  }
+
+  Future<void> _selectCampus(ClassroomCampus? campus) async {
+    if (campus?.campusId == _selectedCampus?.campusId) return;
+    final request = ++_buildingRequest;
+    setState(() {
+      _selectedCampus = campus;
+      _selectedBuilding = null;
+      _buildings = [];
+      _selectedRoomType = null;
+      _classrooms = [];
+      _hasSearched = false;
+      _errorMessage = null;
+      _loadingBuildings = true;
+    });
+    try {
+      final buildings = await ref
+          .read(campusApiProvider)
+          .classrooms
+          .fetchBuildings(campusId: campus?.campusId ?? '');
+      if (!mounted || request != _buildingRequest) return;
+      setState(() {
+        _buildings = buildings;
+        _selectedBuilding = buildings.firstOrNull;
+        _loadingBuildings = false;
+      });
+    } catch (error) {
+      if (!mounted || request != _buildingRequest) return;
+      setState(() {
+        _loadingBuildings = false;
+        _errorMessage = '校区教学楼加载失败，请重试';
       });
     }
   }
@@ -197,17 +239,36 @@ class _EmptyClassroomPageState extends ConsumerState<EmptyClassroomPage> {
             ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 14),
+          if (options.campuses.isNotEmpty) ...[
+            _buildDropdownField(
+              label: '校区',
+              items: options.campuses.map((item) => item.campusName).toList(),
+              value: _selectedCampus?.campusName,
+              onChanged: _searching || _loadingBuildings
+                  ? null
+                  : (name) => _selectCampus(
+                      name == null || name.isEmpty
+                          ? null
+                          : options.campuses
+                                .where((item) => item.campusName == name)
+                                .firstOrNull,
+                    ),
+              hint: '全部校区',
+              allowAny: true,
+            ),
+            const SizedBox(height: 12),
+          ],
           Row(
             children: [
               Expanded(
                 child: _buildDropdownField(
                   label: '教学楼',
-                  items: options.buildings.map((b) => b.buildingName).toList(),
+                  items: _buildings.map((b) => b.buildingName).toList(),
                   value: _selectedBuilding?.buildingName,
-                  onChanged: _searching
+                  onChanged: _searching || _loadingBuildings
                       ? null
                       : (name) {
-                          final matched = options.buildings
+                          final matched = _buildings
                               .where((b) => b.buildingName == name)
                               .firstOrNull;
                           _updateSelection(() => _selectedBuilding = matched);
@@ -232,6 +293,26 @@ class _EmptyClassroomPageState extends ConsumerState<EmptyClassroomPage> {
               ),
             ],
           ),
+          if (options.roomTypes.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _buildDropdownField(
+              label: '教室类型（可选）',
+              items: options.roomTypes.map((item) => item.name).toList(),
+              value: _selectedRoomType?.name,
+              hint: '不限类型',
+              onChanged: _searching
+                  ? null
+                  : (name) {
+                      final matched = name == null || name.isEmpty
+                          ? null
+                          : options.roomTypes
+                                .where((item) => item.name == name)
+                                .firstOrNull;
+                      _updateSelection(() => _selectedRoomType = matched);
+                    },
+              allowAny: true,
+            ),
+          ],
           const SizedBox(height: 12),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -320,6 +401,8 @@ class _EmptyClassroomPageState extends ConsumerState<EmptyClassroomPage> {
     required List<String> items,
     required String? value,
     required ValueChanged<String?>? onChanged,
+    String? hint,
+    bool allowAny = false,
   }) {
     final theme = Theme.of(context);
     return Column(
@@ -335,7 +418,7 @@ class _EmptyClassroomPageState extends ConsumerState<EmptyClassroomPage> {
         ),
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
-          value: value,
+          initialValue: value ?? (allowAny ? '' : null),
           icon: Icon(
             Icons.expand_more_rounded,
             size: 20,
@@ -344,8 +427,8 @@ class _EmptyClassroomPageState extends ConsumerState<EmptyClassroomPage> {
           decoration: InputDecoration(
             isDense: true,
             filled: true,
-            fillColor: theme.colorScheme.surfaceContainerHighest.withOpacity(
-              0.3,
+            fillColor: theme.colorScheme.surfaceContainerHighest.withValues(
+              alpha: 0.3,
             ),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
@@ -368,21 +451,23 @@ class _EmptyClassroomPageState extends ConsumerState<EmptyClassroomPage> {
             ),
           ),
           dropdownColor: theme.colorScheme.surface,
-          items: items
-              .map(
-                (item) => DropdownMenuItem<String>(
-                  value: item,
-                  child: Text(
-                    item,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                    ),
-                    overflow: TextOverflow.ellipsis,
+          items: [
+            if (allowAny)
+              DropdownMenuItem<String>(value: '', child: Text(hint ?? '不限')),
+            ...items.map(
+              (item) => DropdownMenuItem<String>(
+                value: item,
+                child: Text(
+                  item,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
                   ),
+                  overflow: TextOverflow.ellipsis,
                 ),
-              )
-              .toList(),
+              ),
+            ),
+          ],
           onChanged: onChanged,
         ),
       ],

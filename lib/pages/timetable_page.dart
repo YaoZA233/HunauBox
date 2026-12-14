@@ -1,5 +1,8 @@
-import 'package:chilleast_core/chilleast_core.dart';
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:chilleast_core/chilleast_core.dart';
+import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
@@ -8,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import '../models/timetable_adjustment.dart';
 import '../services/course_notification_service.dart';
 import '../services/timetable_adjustment_service.dart';
+import '../services/timetable_backup_service.dart';
 import '../services/timetable_storage.dart';
 import '../utils/date_calculator.dart';
 
@@ -28,6 +32,8 @@ enum _TimetableAction {
   today,
   importTimetable,
   exportIcs,
+  exportBackup,
+  importBackup,
 }
 
 class TimetablePage extends StatefulWidget {
@@ -116,6 +122,18 @@ class _TimetablePageState extends State<TimetablePage> {
                 '导出 ICS',
                 enabled: hasTimetable,
               ),
+              const PopupMenuDivider(),
+              _menuItem(
+                _TimetableAction.exportBackup,
+                Icons.backup_outlined,
+                '备份课表（可恢复）',
+                enabled: hasTimetable,
+              ),
+              _menuItem(
+                _TimetableAction.importBackup,
+                Icons.settings_backup_restore_outlined,
+                '从备份恢复课表',
+              ),
             ],
           ),
         ],
@@ -196,6 +214,10 @@ class _TimetablePageState extends State<TimetablePage> {
         _openDownload();
       case _TimetableAction.exportIcs:
         _exportIcs();
+      case _TimetableAction.exportBackup:
+        _exportTimetableBackup();
+      case _TimetableAction.importBackup:
+        _importTimetableBackup();
     }
   }
 
@@ -282,6 +304,111 @@ class _TimetablePageState extends State<TimetablePage> {
       setState(() {
         _isLoading = false;
       });
+    }
+  }
+
+  Future<void> _exportTimetableBackup() async {
+    final firstWeekMonday = _firstWeekMonday;
+    if (_courses.isEmpty || firstWeekMonday == null) return;
+    try {
+      final metadata = await _storage.readMetadata();
+      final content = TimetableBackupService().createBackupJson(
+        courses: _courses,
+        adjustments: _adjustments,
+        firstWeekMonday: firstWeekMonday,
+        semester: metadata?['semester']?.toString(),
+      );
+      final directory = await getTemporaryDirectory();
+      final now = DateTime.now();
+      String two(int value) => value.toString().padLeft(2, '0');
+      final file = File(
+        '${directory.path}/hunau_timetable_backup_${now.year}'
+        '${two(now.month)}${two(now.day)}_${two(now.hour)}${two(now.minute)}.json',
+      );
+      await file.writeAsString(content, flush: true);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path, mimeType: 'application/json')],
+          subject: '湖南农业大学课表备份',
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('创建课表备份失败：$error')),
+      );
+    }
+  }
+
+  Future<void> _importTimetableBackup() async {
+    try {
+      final result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['json'],
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty || !mounted) return;
+      final picked = result.files.single;
+      final bytes = picked.bytes ??
+          (picked.path == null ? null : await File(picked.path!).readAsBytes());
+      if (bytes == null) throw const FormatException('无法读取所选文件');
+      if (bytes.length > TimetableBackupService.maxBackupBytes) {
+        throw const FormatException('备份文件超过 5 MB 限制');
+      }
+      if (!mounted) return;
+      final backup = TimetableBackupService().parseBackup(utf8.decode(bytes));
+      final created = backup.createdAt.toLocal();
+      final createdText =
+          '${created.year}-${created.month.toString().padLeft(2, '0')}-'
+          '${created.day.toString().padLeft(2, '0')} '
+          '${created.hour.toString().padLeft(2, '0')}:'
+          '${created.minute.toString().padLeft(2, '0')}';
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('恢复课表备份？'),
+          content: Text(
+            '备份学期：${backup.semester}\n'
+            '课程：${backup.courses.length} 门；临时调课：${backup.adjustments.length} 条\n'
+            '备份时间：$createdText\n\n'
+            '恢复会替换本机课表、手动课程和临时调课。其他应用数据不会改变。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('替换并恢复'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+      await _storage.restoreBackup(
+        courses: backup.courses,
+        adjustments: backup.adjustments,
+        firstWeekMonday: backup.firstWeekMonday,
+        semester: backup.semester,
+      );
+      if (!mounted) return;
+      await _loadLocalTimetable();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('课表备份已恢复')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('恢复课表失败：$error')),
+      );
     }
   }
 

@@ -37,6 +37,8 @@
 			</dict>
 		</dict>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>用于扫描宿舍热水设备上的二维码，读取设备编号。</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>用于获取当前位置的天气及校园位置服务，也可在天气设置中手动选择城市。</string>
 	<key>LSApplicationQueriesSchemes</key>

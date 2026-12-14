@@ -45,6 +45,7 @@ class RoomSelectionService implements ElectricityGateway {
   final ElectricityGatewayImpl _store;
   int areaCalls = 0;
   bool failBalance = false;
+  bool failNextRoomSave = false;
   Future<List<ElectricityRoom>>? delayedRooms;
   Completer<void>? pendingSave;
 
@@ -55,6 +56,10 @@ class RoomSelectionService implements ElectricityGateway {
   @override
   Future<void> saveSavedRoom(SavedElectricityRoom room, {int slot = 0}) async {
     if (pendingSave != null) await pendingSave!.future;
+    if (failNextRoomSave) {
+      failNextRoomSave = false;
+      throw StateError('room save failed');
+    }
     await _store.saveSavedRoom(room, slot: slot);
   }
 
@@ -63,10 +68,8 @@ class RoomSelectionService implements ElectricityGateway {
       _store.getSavedBalance(slot: slot);
 
   @override
-  Future<void> saveSavedBalance(
-    ElectricityBalance info, {
-    int slot = 0,
-  }) => _store.saveSavedBalance(info, slot: slot);
+  Future<void> saveSavedBalance(ElectricityBalance info, {int slot = 0}) =>
+      _store.saveSavedBalance(info, slot: slot);
 
   @override
   Future<List<ElectricityArea>> getAreas() async {
@@ -159,10 +162,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('101室').last);
     await tester.pumpAndSettle();
-    expect(
-      (await service.getSavedRoom(slot: 1))?.roomId,
-      '101',
-    );
+    expect((await service.getSavedRoom(slot: 1))?.roomId, '101');
     final prefs = await SharedPreferences.getInstance();
     expect(
       prefs.getString('saved_electricity_room'),
@@ -199,6 +199,26 @@ void main() {
     });
   }
 
+  testWidgets('保存房间失败后可重试，返回状态不会永久锁定', (tester) async {
+    final service = RoomSelectionService()..failNextRoomSave = true;
+    final navigator = await openRoomPage(tester, service);
+    await tester.pumpAndSettle();
+    expect(find.byType(ElectricityRechargePage), findsOneWidget);
+    expect(await service.getSavedRoom(slot: 1), isNull);
+
+    final roomDropdown = find.byType(DropdownButtonFormField<String>).last;
+    await tester.tap(roomDropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('202室').last);
+    await tester.pumpAndSettle();
+    expect((await service.getSavedRoom(slot: 1))?.roomId, '202');
+
+    await navigator.currentState!.maybePop();
+    await tester.pumpAndSettle();
+    expect(find.byType(ElectricityRechargePage), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('返回会等第二槽位的当前保存完成', (tester) async {
     final save = Completer<void>();
     final service = RoomSelectionService()..pendingSave = save;
@@ -210,10 +230,7 @@ void main() {
     save.complete();
     await tester.pumpAndSettle();
     expect(find.byType(ElectricityRechargePage), findsNothing);
-    expect(
-      (await service.getSavedRoom(slot: 1))?.roomId,
-      '101',
-    );
+    expect((await service.getSavedRoom(slot: 1))?.roomId, '101');
     expect(tester.takeException(), isNull);
   });
 

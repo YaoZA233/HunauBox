@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,6 +8,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../providers/campus_api_provider.dart';
 import '../services/app_logger.dart';
+import '../services/balance_insights_service.dart';
 import '../widgets/campus_card_payment_sheet.dart';
 import '../widgets/campus_loading_mark.dart';
 import 'campus_card_bill_page.dart';
@@ -69,7 +72,14 @@ class _CampusCardRechargePageState
     });
     try {
       final card = ref.read(campusApiProvider).campusCard;
+      final insights = BalanceInsightsService.instance;
+      final accountSnapshot = insights.account();
       final info = await card.fetchRechargeInfo(forceRefresh: true);
+      unawaited(
+        insights
+            .recordCard(info.balance, accountSnapshot: accountSnapshot)
+            .catchError((Object _) {}),
+      );
       if (mounted) {
         setState(() {
           _info = info;
@@ -130,7 +140,8 @@ class _CampusCardRechargePageState
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final amount = int.tryParse(_amountController.text.trim());
-    final canRecharge = _info != null && amount != null && amount >= 1 && amount <= 1000;
+    final canRecharge =
+        _info != null && amount != null && amount >= 1 && amount <= 1000;
     return Scaffold(
       appBar: AppBar(
         title: const Text('校园卡充值'),
@@ -173,7 +184,10 @@ class _CampusCardRechargePageState
                         children: [
                           Row(
                             children: [
-                              Icon(Icons.credit_card_outlined, color: colors.primary),
+                              Icon(
+                                Icons.credit_card_outlined,
+                                color: colors.primary,
+                              ),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Column(
@@ -183,14 +197,22 @@ class _CampusCardRechargePageState
                                       _info?.name ?? '校园卡',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context).textTheme.titleSmall
-                                          ?.copyWith(fontWeight: FontWeight.w700),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
                                       '卡号 ${_info?.idserial ?? '---'}',
-                                      style: Theme.of(context).textTheme.bodySmall
-                                          ?.copyWith(color: colors.onSurfaceVariant),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                          ),
                                     ),
                                   ],
                                 ),
@@ -206,9 +228,8 @@ class _CampusCardRechargePageState
                           const SizedBox(height: 20),
                           Text(
                             '可用余额',
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colors.onSurfaceVariant),
                           ),
                           const SizedBox(height: 2),
                           Text(
@@ -222,11 +243,12 @@ class _CampusCardRechargePageState
                                 (_updatedAt == null
                                     ? '余额尚未更新'
                                     : '更新于 ${_updatedAt!.month}/${_updatedAt!.day} ${_updatedAt!.hour.toString().padLeft(2, '0')}:${_updatedAt!.minute.toString().padLeft(2, '0')}'),
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: _refreshError == null
-                                  ? colors.onSurfaceVariant
-                                  : colors.error,
-                            ),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: _refreshError == null
+                                      ? colors.onSurfaceVariant
+                                      : colors.error,
+                                ),
                           ),
                         ],
                       ),
@@ -244,9 +266,8 @@ class _CampusCardRechargePageState
                         ),
                         Text(
                           '1–1000 元',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: colors.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -293,7 +314,10 @@ class _CampusCardRechargePageState
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: colors.primary, width: 1.5),
+                          borderSide: BorderSide(
+                            color: colors.primary,
+                            width: 1.5,
+                          ),
                         ),
                       ),
                       onChanged: (_) => setState(() => _selectedAmount = null),
@@ -301,15 +325,20 @@ class _CampusCardRechargePageState
                     const SizedBox(height: 24),
                     Text(
                       '支付方式',
-                      style: Theme.of(context).textTheme.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w700),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     const SizedBox(height: 10),
                     Wrap(
                       spacing: 8,
                       children: [
                         ChoiceChip(
-                          avatar: SvgPicture.string(kWechatSvg, width: 18, height: 18),
+                          avatar: SvgPicture.string(
+                            kWechatSvg,
+                            width: 18,
+                            height: 18,
+                          ),
                           label: const Text('微信支付'),
                           selected: _paymentMethod == PaymentMethod.wechat,
                           onSelected: (_) => setState(
@@ -317,7 +346,11 @@ class _CampusCardRechargePageState
                           ),
                         ),
                         ChoiceChip(
-                          avatar: SvgPicture.string(kAlipaySvg, width: 18, height: 18),
+                          avatar: SvgPicture.string(
+                            kAlipaySvg,
+                            width: 18,
+                            height: 18,
+                          ),
                           label: const Text('支付宝'),
                           selected: _paymentMethod == PaymentMethod.alipay,
                           onSelected: (_) => setState(

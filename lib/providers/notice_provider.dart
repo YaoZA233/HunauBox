@@ -17,6 +17,7 @@ class NoticeState {
   final bool hasMore;
   final String? nextLastValue;
   final String? errorMessage;
+  final Set<String> savedNoticeIds;
 
   NoticeState({
     this.messages = const [],
@@ -25,6 +26,7 @@ class NoticeState {
     this.hasMore = true,
     this.nextLastValue,
     this.errorMessage,
+    this.savedNoticeIds = const {},
   });
 
   NoticeState copyWith({
@@ -34,6 +36,7 @@ class NoticeState {
     bool? hasMore,
     String? nextLastValue,
     String? errorMessage,
+    Set<String>? savedNoticeIds,
   }) {
     return NoticeState(
       messages: messages ?? this.messages,
@@ -42,6 +45,7 @@ class NoticeState {
       hasMore: hasMore ?? this.hasMore,
       nextLastValue: nextLastValue ?? this.nextLastValue,
       errorMessage: errorMessage ?? this.errorMessage,
+      savedNoticeIds: savedNoticeIds ?? this.savedNoticeIds,
     );
   }
 }
@@ -83,6 +87,12 @@ class NoticeNotifier extends StateNotifier<NoticeState> {
       } else {
         _readOwner = null;
         _readOverrides = {};
+      }
+      final savedIds = owner == null || owner.isEmpty
+          ? <String>{}
+          : (prefs.getStringList(_savedNoticeKey(owner)) ?? <String>[]).toSet();
+      if (owner == await _cache.account()) {
+        state = state.copyWith(savedNoticeIds: savedIds);
       }
       final allMessages = <MessageModel>[];
       String? lastValue;
@@ -181,6 +191,46 @@ class NoticeNotifier extends StateNotifier<NoticeState> {
     );
     await _persistReadOverrides();
   }
+
+  Future<bool> toggleSaved(MessageModel message) async {
+    final ids = [message.idCode, message.uuid]
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    if (ids.isEmpty) return false;
+    final previous = Set<String>.from(state.savedNoticeIds);
+    final updated = Set<String>.from(state.savedNoticeIds);
+    if (ids.every(updated.contains)) {
+      updated.removeAll(ids);
+    } else {
+      updated.addAll(ids);
+    }
+    state = state.copyWith(savedNoticeIds: updated);
+
+    final owner = await _cache.account();
+    if (owner == null || owner.isEmpty || owner != _readOwner) {
+      state = state.copyWith(savedNoticeIds: previous);
+      return false;
+    }
+    try {
+      if (owner != await _cache.account()) {
+        state = state.copyWith(savedNoticeIds: previous);
+        return false;
+      }
+      final prefs = await SharedPreferences.getInstance();
+      if (owner != await _cache.account()) {
+        state = state.copyWith(savedNoticeIds: previous);
+        return false;
+      }
+      await prefs.setStringList(_savedNoticeKey(owner), updated.toList());
+      return true;
+    } catch (_) {
+      state = state.copyWith(savedNoticeIds: previous);
+      return false;
+    }
+  }
+
+  String _savedNoticeKey(String owner) =>
+      'notice_saved_ids_v1:${sha256.convert(utf8.encode(owner))}';
 
   MessageModel _applyReadOverride(MessageModel message) {
     if (_readOverrides.contains(message.idCode) ||

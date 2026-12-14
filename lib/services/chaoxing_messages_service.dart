@@ -12,16 +12,19 @@ class ChaoxingConversation {
     required this.name,
     required this.preview,
     required this.time,
+    this.avatarUrl = '',
   });
   final int index;
   final String name;
   final String preview;
   final String time;
+  final String avatarUrl;
   Map<String, dynamic> toJson() => {
     'index': index,
     'name': name,
     'preview': preview,
     'time': time,
+    'avatarUrl': avatarUrl,
   };
 }
 
@@ -31,16 +34,19 @@ class ChaoxingChatMessage {
     required this.text,
     required this.time,
     required this.mine,
+    this.avatarUrl = '',
   });
   final String sender;
   final String text;
   final String time;
   final bool mine;
+  final String avatarUrl;
   Map<String, dynamic> toJson() => {
     'sender': sender,
     'text': text,
     'time': time,
     'mine': mine,
+    'avatarUrl': avatarUrl,
   };
 }
 
@@ -140,10 +146,29 @@ class ChaoxingMessagesService {
         if (/passport|login/i.test(location.hostname + location.pathname)) return JSON.stringify({error: 'login'});
         const list = document.querySelector('.conversation-list');
         if (!list || list.querySelector('.skeleton-item, [aria-busy="true"]')) return null;
+        const avatarUrl = root => {
+          const image = root.querySelector('[class*="avatar"] img, [class*="head"] img, [class*="face"] img, img');
+          let value = image?.currentSrc || image?.getAttribute('data-src') || image?.getAttribute('src') || '';
+          if (!value) {
+            const avatar = root.querySelector('[class*="avatar"], [class*="head"], [class*="face"]');
+            const background = avatar ? getComputedStyle(avatar).backgroundImage : '';
+            if (background.startsWith('url(')) {
+              const inside = background.slice(4, -1).trim();
+              value = inside.startsWith('"') || inside.startsWith("'")
+                ? inside.slice(1, -1)
+                : inside;
+            }
+          }
+          try {
+            const url = new URL(value, document.baseURI);
+            return (url.protocol === 'https:' || url.protocol === 'http:') ? url.href : '';
+          } catch (_) { return ''; }
+        };
         const items = Array.from(list.querySelectorAll('.conversation-item')).map((e, index) => ({
           index, name: e.querySelector('.name')?.innerText?.trim() || '',
           preview: e.querySelector('.desc')?.innerText?.trim() || '',
-          time: e.querySelector('.time')?.innerText?.trim() || ''
+          time: e.querySelector('.time')?.innerText?.trim() || '',
+          avatarUrl: avatarUrl(e)
         }));
         return JSON.stringify(items);
       })()''');
@@ -198,6 +223,24 @@ class ChaoxingMessagesService {
         const area = document.querySelector('.message-area');
         const selected = document.querySelectorAll('.conversation-list .conversation-item')[${conversation.index}];
         if (!selected?.classList.contains('is-selected') || title !== ${jsonEncode(conversation.name)} || !area || area.querySelector('.load-more-tip')) return null;
+        const avatarUrl = root => {
+          const image = root.querySelector('[class*="avatar"] img, [class*="head"] img, [class*="face"] img');
+          let value = image?.currentSrc || image?.getAttribute('data-src') || image?.getAttribute('src') || '';
+          if (!value) {
+            const avatar = root.querySelector('[class*="avatar"], [class*="head"], [class*="face"]');
+            const background = avatar ? getComputedStyle(avatar).backgroundImage : '';
+            if (background.startsWith('url(')) {
+              const inside = background.slice(4, -1).trim();
+              value = inside.startsWith('"') || inside.startsWith("'")
+                ? inside.slice(1, -1)
+                : inside;
+            }
+          }
+          try {
+            const url = new URL(value, document.baseURI);
+            return (url.protocol === 'https:' || url.protocol === 'http:') ? url.href : '';
+          } catch (_) { return ''; }
+        };
         const state = area.querySelector('.empty-state');
         if (state) {
           const status = state.innerText.trim();
@@ -212,7 +255,7 @@ class ChaoxingMessagesService {
           const bubble = el.querySelector('.bubble');
           const attachment = el.querySelector('attachment-item')?.shadowRoot?.querySelector('.attach-item');
           const text = el.querySelector('.bubble-text')?.innerText?.trim() || attachment?.innerText?.trim() || bubble?.innerText?.trim() || '[图片或附件，请在学习通中查看]';
-          result.push({sender: el.querySelector('.sender-name')?.innerText?.trim() || '', text, time, mine: el.classList.contains('is-self')});
+          result.push({sender: el.querySelector('.sender-name')?.innerText?.trim() || '', text, time, mine: el.classList.contains('is-self'), avatarUrl: avatarUrl(el)});
         }
         return JSON.stringify(result);
       })()''');
@@ -238,6 +281,7 @@ class ChaoxingMessagesService {
           name: item['name'].toString(),
           preview: item['preview']?.toString() ?? '',
           time: item['time']?.toString() ?? '',
+          avatarUrl: _normalizeAvatarUrl(item['avatarUrl']),
         ),
   ];
 
@@ -249,8 +293,27 @@ class ChaoxingMessagesService {
           text: item['text'].toString(),
           time: item['time']?.toString() ?? '',
           mine: item['mine'] == true,
+          avatarUrl: _normalizeAvatarUrl(item['avatarUrl']),
         ),
   ];
+
+  static String _normalizeAvatarUrl(dynamic value) {
+    if (value is! String || value.trim().isEmpty) return '';
+    final uri = Uri.tryParse(value.trim());
+    if (uri == null || !uri.hasAuthority) return '';
+    final host = uri.host.toLowerCase();
+    final allowedHost =
+        host == 'chaoxing.com' ||
+        host.endsWith('.chaoxing.com') ||
+        host == 'cldisk.com' ||
+        host.endsWith('.cldisk.com');
+    if (!allowedHost || (uri.scheme != 'http' && uri.scheme != 'https')) {
+      return '';
+    }
+    return uri.scheme == 'http'
+        ? uri.replace(scheme: 'https').toString()
+        : uri.toString();
+  }
 
   Future<void> dispose() async {
     _disposed = true;

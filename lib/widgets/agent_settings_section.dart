@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../pages/agent_settings_page.dart';
+import '../pages/agent_memory_page.dart';
+import '../services/agent_memory_store.dart';
 import '../services/agent_settings_store.dart';
 import '../models/agent_models.dart';
 
@@ -10,6 +12,7 @@ class AgentSettingsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final store = ref.watch(agentSettingsProvider);
+    final memories = ref.watch(agentMemoriesProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -80,6 +83,22 @@ class AgentSettingsSection extends ConsumerWidget {
                   context,
                   MaterialPageRoute<void>(
                     builder: (_) => const AgentSettingsPage(),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.psychology_outlined),
+                title: const Text('Agent 记忆'),
+                subtitle: Text(
+                  memories.loadError ??
+                      '本机 ${memories.items.length} 条 · 由你手动管理',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const AgentMemoryPage(),
                   ),
                 ),
               ),

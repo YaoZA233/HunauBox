@@ -38,7 +38,7 @@ class ThemeColorNotifier extends StateNotifier<Color> {
   Future<void> updateThemeColor(Color color) async {
     state = color;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_colorKey, color.value);
+    await prefs.setInt(_colorKey, color.toARGB32());
   }
 }
 

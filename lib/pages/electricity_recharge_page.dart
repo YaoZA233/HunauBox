@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,6 +8,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../providers/campus_api_provider.dart';
 import '../services/app_logger.dart';
+import '../services/balance_insights_service.dart';
+import '../services/electricity_balance_cache_coordinator.dart';
 import '../widgets/campus_card_payment_sheet.dart';
 import '../widgets/payment_result_sheet.dart';
 import '../widgets/campus_loading_mark.dart';
@@ -44,6 +48,12 @@ class _ElectricityRechargePageState
   ElectricityRoom? _selectedRoom;
   ElectricityBalanceInfo? _balance;
   bool _isBalanceLoading = false;
+  bool _isLoadingBuildings = false;
+  bool _isLoadingRooms = false;
+  String? _buildingError;
+  String? _roomError;
+  int _buildingRequestId = 0;
+  int _roomRequestId = 0;
   int _balanceRequestId = 0;
   Future<void> _selectionSave = Future<void>.value();
   bool _isSavingSelection = false;
@@ -166,43 +176,112 @@ class _ElectricityRechargePageState
   }
 
   Future<void> _loadBuildings(String areaName) async {
+    final requestId = ++_buildingRequestId;
+    _roomRequestId++;
+    if (mounted) {
+      setState(() {
+        _isLoadingBuildings = true;
+        _isLoadingRooms = false;
+        _buildingError = null;
+        _roomError = null;
+        _buildings = [];
+        _rooms = [];
+        _selectedBuilding = null;
+        _selectedRoom = null;
+        _balance = null;
+        _balanceError = null;
+        _isBalanceLoading = false;
+        _balanceRequestId++;
+      });
+    }
+
     try {
-      final service = _service;
-      final buildings = await service.getBuildings(areaName);
-      if (mounted) {
-        setState(() {
-          _buildings = buildings;
-          _selectedBuilding = buildings.isNotEmpty ? buildings.first : null;
-          _rooms = [];
-          _selectedRoom = null;
-          _balance = null;
-          _balanceRequestId++;
-        });
-        if (_selectedBuilding != null) {
-          await _loadRooms(areaName, _selectedBuilding!.name);
-        }
+      final buildings = await _service.getBuildings(areaName);
+      if (!mounted ||
+          _isReturning ||
+          requestId != _buildingRequestId ||
+          _selectedArea?.name != areaName) {
+        return;
+      }
+      final selectedBuilding = buildings.firstOrNull;
+      setState(() {
+        _buildings = buildings;
+        _selectedBuilding = selectedBuilding;
+        _isLoadingBuildings = false;
+        _isLoadingRooms = selectedBuilding != null;
+        _buildingError = buildings.isEmpty ? '未找到楼栋' : null;
+      });
+      if (selectedBuilding != null) {
+        await _loadRooms(areaName, selectedBuilding.name);
       }
     } catch (e) {
       _logger.w('Failed to load buildings: $e');
+      if (mounted &&
+          !_isReturning &&
+          requestId == _buildingRequestId &&
+          _selectedArea?.name == areaName) {
+        setState(() {
+          _isLoadingBuildings = false;
+          _isLoadingRooms = false;
+          _buildingError = '楼栋加载失败，请重试';
+        });
+      }
     }
   }
 
   Future<void> _loadRooms(String areaName, String buildingName) async {
+    final requestId = ++_roomRequestId;
+    if (mounted) {
+      setState(() {
+        _isLoadingRooms = true;
+        _roomError = null;
+        _rooms = [];
+        _selectedRoom = null;
+        _balance = null;
+        _balanceError = null;
+        _isBalanceLoading = false;
+        _balanceRequestId++;
+      });
+    }
+
     try {
-      final service = _service;
-      final rooms = await service.getRooms(areaName, buildingName);
-      if (mounted) {
-        setState(() {
-          _rooms = rooms;
-          _selectedRoom = rooms.isNotEmpty ? rooms.first : null;
-          _balance = null;
-          _balanceRequestId++;
-        });
+      final rooms = await _service.getRooms(areaName, buildingName);
+      if (!mounted ||
+          _isReturning ||
+          requestId != _roomRequestId ||
+          _selectedArea?.name != areaName ||
+          _selectedBuilding?.name != buildingName) {
+        return;
+      }
+      final selectedRoom = rooms.firstOrNull;
+      setState(() {
+        _rooms = rooms;
+        _selectedRoom = selectedRoom;
+        _isLoadingRooms = false;
+        _roomError = rooms.isEmpty ? '未找到房间' : null;
+      });
+      if (selectedRoom != null) {
         await _saveCurrentSelection();
-        await _loadBalance();
+        if (mounted &&
+            requestId == _roomRequestId &&
+            _selectedArea?.name == areaName &&
+            _selectedBuilding?.name == buildingName &&
+            _selectedRoom?.id == selectedRoom.id) {
+          await _loadBalance();
+        }
       }
     } catch (e) {
       _logger.w('Failed to load rooms: $e');
+      if (mounted &&
+          !_isReturning &&
+          requestId == _roomRequestId &&
+          _selectedArea?.name == areaName &&
+          _selectedBuilding?.name == buildingName) {
+        setState(() {
+          _isLoadingRooms = false;
+          _roomError = '房间加载失败，请重试';
+        });
+      }
     }
   }
 
@@ -221,15 +300,40 @@ class _ElectricityRechargePageState
       roomName: _selectedRoom!.name,
       mertype: _selectedRoom!.mertype,
     );
-    // Serialize writes so a slower earlier selection cannot replace a newer one.
-    final save = _selectionSave.then(
-      (_) => _service.saveSavedRoom(room, slot: widget.roomSlot),
-    );
+    // A failed write must not poison the queue; the newest selection gets a retry.
+    final save = _selectionSave
+        .catchError((Object error) {
+          _logger.w(
+            'Retrying after an earlier room selection save failed: $error',
+          );
+        })
+        .then(
+          (_) =>
+              ElectricityBalanceCacheCoordinator.run(widget.roomSlot, () async {
+                final previousRoom = await _service.getSavedRoom(
+                  slot: widget.roomSlot,
+                );
+                if (previousRoom != room) {
+                  await _service.clearSavedBalance(slot: widget.roomSlot);
+                }
+                await _service.saveSavedRoom(room, slot: widget.roomSlot);
+              }),
+        );
     _selectionSave = save;
     if (mounted) setState(() => _isSavingSelection = true);
-    await save;
-    if (mounted && identical(_selectionSave, save)) {
-      setState(() => _isSavingSelection = false);
+    try {
+      await save;
+    } catch (error) {
+      _logger.w('Failed to save selected electricity room: $error');
+      if (mounted && !_isReturning) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('房间设置暂未保存，之后可重新选择并重试')));
+      }
+    } finally {
+      if (mounted && identical(_selectionSave, save)) {
+        setState(() => _isSavingSelection = false);
+      }
     }
   }
 
@@ -242,7 +346,17 @@ class _ElectricityRechargePageState
     _isReturning = true;
     // The overview must read the completed write when this route returns.
     while (mounted && _isSavingSelection) {
-      await _selectionSave;
+      try {
+        await _selectionSave;
+      } catch (error) {
+        _logger.w('Room selection save failed while leaving the page: $error');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('房间设置保存失败，下次使用电费功能时请重新选择')),
+          );
+        }
+        break;
+      }
     }
     if (mounted) Navigator.of(context).pop(result);
   }
@@ -261,19 +375,56 @@ class _ElectricityRechargePageState
       });
     }
     try {
+      final insights = BalanceInsightsService.instance;
+      final accountSnapshot = insights.account();
       final balance = await _service.getBalance(
         areaName: area.name,
         buildingName: building.name,
         roomId: room.id,
         mertype: room.mertype,
       );
-      await _service.saveSavedBalance(balance, slot: widget.roomSlot);
-      if (mounted && requestId == _balanceRequestId) {
-        setState(() {
-          _balance = balance;
-          _balanceUpdatedAt = DateTime.now();
-        });
-      }
+      if (!mounted || requestId != _balanceRequestId) return;
+      final cacheSaved = await ElectricityBalanceCacheCoordinator.run(
+        widget.roomSlot,
+        () async {
+          final savedRoom = await _service.getSavedRoom(slot: widget.roomSlot);
+          if (!mounted ||
+              requestId != _balanceRequestId ||
+              savedRoom !=
+                  SavedElectricityRoom(
+                    areaName: area.name,
+                    buildingName: building.name,
+                    roomId: room.id,
+                    roomName: room.name,
+                    mertype: room.mertype,
+                  )) {
+            return false;
+          }
+          await _service.saveSavedBalance(balance, slot: widget.roomSlot);
+          return true;
+        },
+      );
+      if (!cacheSaved) return;
+      if (!mounted || requestId != _balanceRequestId) return;
+      final key = insights.roomKey(
+        area.name,
+        building.name,
+        room.id,
+        room.mertype,
+      );
+      unawaited(
+        insights
+            .recordElectricity(
+              key,
+              balance.balance,
+              accountSnapshot: accountSnapshot,
+            )
+            .catchError((Object _) {}),
+      );
+      setState(() {
+        _balance = balance;
+        _balanceUpdatedAt = DateTime.now();
+      });
     } catch (e) {
       _logger.w('Failed to load electricity balance: $e');
       if (mounted && requestId == _balanceRequestId) {
@@ -296,7 +447,10 @@ class _ElectricityRechargePageState
   }
 
   Future<void> _handleRecharge() async {
-    if (_selectedArea == null ||
+    if (_isPaying ||
+        _isLoadingBuildings ||
+        _isLoadingRooms ||
+        _selectedArea == null ||
         _selectedBuilding == null ||
         _selectedRoom == null) {
       ScaffoldMessenger.of(
@@ -327,7 +481,7 @@ class _ElectricityRechargePageState
       ),
     );
 
-    if (confirmed != true) return;
+    if (!mounted || confirmed != true) return;
 
     setState(() => _isPaying = true);
 
@@ -355,11 +509,15 @@ class _ElectricityRechargePageState
               amount: amountText,
             ),
           );
-          ref
-              .read(campusApiProvider)
-              .campusCard
-              .fetchRechargeInfo(forceRefresh: true);
-          _loadBalance();
+          try {
+            await ref
+                .read(campusApiProvider)
+                .campusCard
+                .fetchRechargeInfo(forceRefresh: true);
+          } catch (e) {
+            _logger.w('电费充值成功后刷新校园卡余额失败: $e');
+          }
+          await _loadBalance();
         } else {
           ScaffoldMessenger.of(
             context,
@@ -378,6 +536,7 @@ class _ElectricityRechargePageState
   }
 
   Future<void> _handleThirdPartyRecharge(PaymentMethod method) async {
+    if (_isPaying || _isLoadingBuildings || _isLoadingRooms) return;
     final area = _selectedArea;
     final building = _selectedBuilding;
     final room = _selectedRoom;
@@ -467,7 +626,12 @@ class _ElectricityRechargePageState
   Widget _buildPage(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final amount = int.tryParse(_amountController.text.trim());
-    final canRecharge = _selectedRoom != null &&
+    final canRecharge =
+        _selectedArea != null &&
+        _selectedBuilding != null &&
+        _selectedRoom != null &&
+        !_isLoadingBuildings &&
+        !_isLoadingRooms &&
         amount != null &&
         amount >= 1 &&
         amount <= 1000 &&
@@ -539,7 +703,10 @@ class _ElectricityRechargePageState
                               if (!_editingRoom)
                                 TextButton.icon(
                                   onPressed: () => _initData(editRoom: true),
-                                  icon: const Icon(Icons.edit_outlined, size: 17),
+                                  icon: const Icon(
+                                    Icons.edit_outlined,
+                                    size: 17,
+                                  ),
                                   label: const Text('更换房间'),
                                 ),
                             ],
@@ -551,9 +718,8 @@ class _ElectricityRechargePageState
                                 : '${_selectedArea?.name} · ${_selectedBuilding?.name} · ${_selectedRoom?.name}',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(color: colors.onSurfaceVariant),
                           ),
                           const SizedBox(height: 16),
                           Divider(height: 1, color: colors.outlineVariant),
@@ -567,16 +733,24 @@ class _ElectricityRechargePageState
                                   children: [
                                     Text(
                                       '电费余额',
-                                      style: Theme.of(context).textTheme.bodySmall
-                                          ?.copyWith(color: colors.onSurfaceVariant),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                          ),
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
                                       _balance == null
                                           ? (_isBalanceLoading ? '查询中' : '--')
                                           : '${_balance!.balance} 元',
-                                      style: Theme.of(context).textTheme.headlineSmall
-                                          ?.copyWith(fontWeight: FontWeight.w700),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .headlineSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                     ),
                                   ],
                                 ),
@@ -598,11 +772,12 @@ class _ElectricityRechargePageState
                                 (_balanceUpdatedAt == null
                                     ? '余额尚未更新'
                                     : '更新于 ${_balanceUpdatedAt!.month}/${_balanceUpdatedAt!.day} ${_balanceUpdatedAt!.hour.toString().padLeft(2, '0')}:${_balanceUpdatedAt!.minute.toString().padLeft(2, '0')}'),
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: _balanceError == null
-                                  ? colors.onSurfaceVariant
-                                  : colors.error,
-                            ),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: _balanceError == null
+                                      ? colors.onSurfaceVariant
+                                      : colors.error,
+                                ),
                           ),
                         ],
                       ),
@@ -614,10 +789,19 @@ class _ElectricityRechargePageState
                         _areas.map((e) => e.name).toList(),
                         _selectedArea?.name,
                         (val) {
+                          if (val == null || _isPaying) return;
                           final area = _areas.firstWhere((e) => e.name == val);
-                          setState(() => _selectedArea = area);
+                          setState(() {
+                            _selectedArea = area;
+                            _selectedBuilding = null;
+                            _selectedRoom = null;
+                            _buildings = [];
+                            _rooms = [];
+                            _balance = null;
+                          });
                           _loadBuildings(area.name);
                         },
+                        enabled: !_isPaying,
                       ),
                       const SizedBox(height: 10),
                       _buildRoomSelectionBox(
@@ -625,12 +809,24 @@ class _ElectricityRechargePageState
                         _buildings.map((e) => e.name).toList(),
                         _selectedBuilding?.name,
                         (val) {
+                          if (val == null || _selectedArea == null) return;
                           final building = _buildings.firstWhere(
                             (e) => e.name == val,
                           );
-                          setState(() => _selectedBuilding = building);
+                          setState(() {
+                            _selectedBuilding = building;
+                            _selectedRoom = null;
+                            _rooms = [];
+                            _balance = null;
+                          });
                           _loadRooms(_selectedArea!.name, building.name);
                         },
+                        enabled: !_isPaying,
+                        isLoading: _isLoadingBuildings,
+                        errorText: _buildingError,
+                        onRetry: _selectedArea == null
+                            ? null
+                            : () => _loadBuildings(_selectedArea!.name),
                       ),
                       const SizedBox(height: 10),
                       _buildRoomSelectionBox(
@@ -638,14 +834,31 @@ class _ElectricityRechargePageState
                         _rooms.map((e) => e.name).toList(),
                         _selectedRoom?.name,
                         (val) async {
+                          if (val == null) return;
                           final room = _rooms.firstWhere((e) => e.name == val);
                           setState(() {
                             _selectedRoom = room;
                             _balance = null;
+                            _balanceError = null;
+                            _balanceUpdatedAt = null;
+                            _isBalanceLoading = false;
+                            _balanceRequestId++;
                           });
                           await _saveCurrentSelection();
-                          await _loadBalance();
+                          if (mounted && _selectedRoom?.id == room.id) {
+                            await _loadBalance();
+                          }
                         },
+                        enabled: !_isPaying,
+                        isLoading: _isLoadingRooms,
+                        errorText: _roomError,
+                        onRetry:
+                            _selectedArea == null || _selectedBuilding == null
+                            ? null
+                            : () => _loadRooms(
+                                _selectedArea!.name,
+                                _selectedBuilding!.name,
+                              ),
                       ),
                     ],
                     const SizedBox(height: 24),
@@ -661,9 +874,8 @@ class _ElectricityRechargePageState
                         ),
                         Text(
                           '1–1000 元',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: colors.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -682,13 +894,17 @@ class _ElectricityRechargePageState
                       itemBuilder: (context, index) => _ElectricityAmountOption(
                         amount: _presetAmounts[index],
                         selected: _selectedAmount == _presetAmounts[index],
-                        onTap: () =>
-                            _handlePresetAmountSelect(_presetAmounts[index]),
+                        onTap: _isPaying
+                            ? null
+                            : () => _handlePresetAmountSelect(
+                                _presetAmounts[index],
+                              ),
                       ),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: _amountController,
+                      enabled: !_isPaying,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: InputDecoration(
@@ -707,7 +923,10 @@ class _ElectricityRechargePageState
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: colors.primary, width: 1.5),
+                          borderSide: BorderSide(
+                            color: colors.primary,
+                            width: 1.5,
+                          ),
                         ),
                       ),
                       onChanged: (value) => setState(
@@ -717,8 +936,9 @@ class _ElectricityRechargePageState
                     const SizedBox(height: 24),
                     Text(
                       '支付方式',
-                      style: Theme.of(context).textTheme.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w700),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     const SizedBox(height: 10),
                     Wrap(
@@ -726,28 +946,54 @@ class _ElectricityRechargePageState
                       runSpacing: 4,
                       children: [
                         ChoiceChip(
-                          avatar: const Icon(Icons.credit_card_outlined, size: 18),
+                          avatar: const Icon(
+                            Icons.credit_card_outlined,
+                            size: 18,
+                          ),
                           label: const Text('校园卡'),
-                          selected: _paymentMethod ==
+                          selected:
+                              _paymentMethod ==
                               _ElectricityPaymentMethod.campusCard,
-                          onSelected: (_) => setState(() => _paymentMethod =
-                              _ElectricityPaymentMethod.campusCard),
+                          onSelected: _isPaying
+                              ? null
+                              : (_) => setState(
+                                  () => _paymentMethod =
+                                      _ElectricityPaymentMethod.campusCard,
+                                ),
                         ),
                         ChoiceChip(
-                          avatar: SvgPicture.string(kWechatSvg, width: 18, height: 18),
+                          avatar: SvgPicture.string(
+                            kWechatSvg,
+                            width: 18,
+                            height: 18,
+                          ),
                           label: const Text('微信支付'),
-                          selected: _paymentMethod ==
+                          selected:
+                              _paymentMethod ==
                               _ElectricityPaymentMethod.wechat,
-                          onSelected: (_) => setState(() => _paymentMethod =
-                              _ElectricityPaymentMethod.wechat),
+                          onSelected: _isPaying
+                              ? null
+                              : (_) => setState(
+                                  () => _paymentMethod =
+                                      _ElectricityPaymentMethod.wechat,
+                                ),
                         ),
                         ChoiceChip(
-                          avatar: SvgPicture.string(kAlipaySvg, width: 18, height: 18),
+                          avatar: SvgPicture.string(
+                            kAlipaySvg,
+                            width: 18,
+                            height: 18,
+                          ),
                           label: const Text('支付宝'),
-                          selected: _paymentMethod ==
+                          selected:
+                              _paymentMethod ==
                               _ElectricityPaymentMethod.alipay,
-                          onSelected: (_) => setState(() => _paymentMethod =
-                              _ElectricityPaymentMethod.alipay),
+                          onSelected: _isPaying
+                              ? null
+                              : (_) => setState(
+                                  () => _paymentMethod =
+                                      _ElectricityPaymentMethod.alipay,
+                                ),
                         ),
                       ],
                     ),
@@ -787,7 +1033,10 @@ class _ElectricityRechargePageState
                         ? const SizedBox(
                             width: 20,
                             height: 20,
-                            child: CampusLoadingMark(size: 16, color: Colors.white),
+                            child: CampusLoadingMark(
+                              size: 16,
+                              color: Colors.white,
+                            ),
                           )
                         : Text(
                             canRecharge
@@ -806,23 +1055,51 @@ class _ElectricityRechargePageState
     String label,
     List<String> items,
     String? current,
-    Function(String?) onChanged,
-  ) {
+    Function(String?) onChanged, {
+    bool enabled = true,
+    bool isLoading = false,
+    String? errorText,
+    VoidCallback? onRetry,
+  }) {
     return DropdownButtonFormField<String>(
       key: ValueKey('$label:$current'),
       initialValue: items.contains(current) ? current : null,
       decoration: InputDecoration(
         labelText: label,
+        errorText: errorText,
+        suffixIcon: isLoading
+            ? const Padding(
+                padding: EdgeInsets.all(12),
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            : errorText != null && onRetry != null
+            ? IconButton(
+                tooltip: '重试',
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh_rounded),
+              )
+            : null,
         filled: true,
         fillColor: Theme.of(context).colorScheme.surfaceContainerLow,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+          borderSide: BorderSide(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+          borderSide: BorderSide(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
@@ -835,10 +1112,9 @@ class _ElectricityRechargePageState
       items: items
           .map((item) => DropdownMenuItem(value: item, child: Text(item)))
           .toList(),
-      onChanged: onChanged,
+      onChanged: !enabled || isLoading || errorText != null ? null : onChanged,
     );
   }
-
 }
 
 class _ElectricityAmountOption extends StatelessWidget {
@@ -850,7 +1126,7 @@ class _ElectricityAmountOption extends StatelessWidget {
 
   final double amount;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {

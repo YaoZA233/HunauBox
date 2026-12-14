@@ -6,7 +6,6 @@ import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:logger/logger.dart';
 import 'package:chilleast_core/chilleast_core.dart';
-import 'package:chilleast_core/chilleast_core.dart';
 import '../utils/ics_parser.dart';
 import 'course_notification_settings_store.dart';
 import 'course_schedule_service.dart';
@@ -72,7 +71,7 @@ class CourseNotificationService with WidgetsBindingObserver {
     // 避免频繁重新调度：只在必要时重新调度
     // 从后台返回前台时，检查是否需要重新调度
     if (foreground) {
-      unawaited(LiveCourseService.instance.sync());
+      _runLifecycleTask('sync live course', LiveCourseService.instance.sync);
       final now = DateTime.now();
       // 如果上次调度超过30分钟或从未调度过，则重新调度
       if (_lastReschedule == null ||
@@ -80,9 +79,23 @@ class CourseNotificationService with WidgetsBindingObserver {
         _logger.i(
           'Rescheduling notifications on foreground (last schedule: $_lastReschedule)',
         );
-        unawaited(rescheduleIfEnabled());
+        _runLifecycleTask('reschedule notifications', rescheduleIfEnabled);
       }
     }
+  }
+
+  void _runLifecycleTask(String name, Future<void> Function() task) {
+    unawaited(() async {
+      try {
+        await task();
+      } catch (error, stackTrace) {
+        _logger.e(
+          'Lifecycle task failed: $name',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+    }());
   }
 
   Future<bool> requestPermission() async {

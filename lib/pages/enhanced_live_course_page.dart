@@ -140,7 +140,7 @@ class _EnhancedLiveCoursePageState extends State<EnhancedLiveCoursePage>
                   child: Icon(
                     Icons.lens_blur_rounded,
                     size: 80,
-                    color: colors.primary.withOpacity(0.3),
+                    color: colors.primary.withValues(alpha: 0.3),
                   ),
                 ),
               ),
@@ -268,7 +268,7 @@ class _EnhancedLiveCoursePageState extends State<EnhancedLiveCoursePage>
               borderRadius: BorderRadius.circular(24),
               boxShadow: [
                 BoxShadow(
-                  color: colors.primary.withOpacity(0.3),
+                  color: colors.primary.withValues(alpha: 0.3),
                   blurRadius: 12,
                   offset: const Offset(0, 4),
                 ),
@@ -514,7 +514,7 @@ class _EnhancedLiveCoursePageState extends State<EnhancedLiveCoursePage>
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: colors.primary.withOpacity(0.1),
+            color: colors.primary.withValues(alpha: 0.1),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -656,7 +656,7 @@ class _EnhancedLiveCoursePageState extends State<EnhancedLiveCoursePage>
             ),
             boxShadow: [
               BoxShadow(
-                color: colors.shadow.withOpacity(0.1),
+                color: colors.shadow.withValues(alpha: 0.1),
                 blurRadius: 20,
                 offset: const Offset(0, 8),
               ),
@@ -677,7 +677,7 @@ class _EnhancedLiveCoursePageState extends State<EnhancedLiveCoursePage>
                     borderRadius: BorderRadius.circular(32),
                     boxShadow: [
                       BoxShadow(
-                        color: colors.primary.withOpacity(0.4),
+                        color: colors.primary.withValues(alpha: 0.4),
                         blurRadius: 16,
                         spreadRadius: 2,
                       ),
@@ -904,7 +904,7 @@ class _EnhancedLiveCoursePageState extends State<EnhancedLiveCoursePage>
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: colors.primaryContainer.withOpacity(0.5),
+                          color: colors.primaryContainer.withValues(alpha: 0.5),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Row(
@@ -1003,7 +1003,7 @@ class _EnhancedLiveCoursePageState extends State<EnhancedLiveCoursePage>
               ),
             ),
             value: settings.liveActivityEnabled,
-            activeColor: colors.primary,
+            activeThumbColor: colors.primary,
             onChanged: !supported || _busy
                 ? null
                 : (value) => _run(() async {

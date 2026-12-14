@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import '../models/agent_models.dart';
 import '../services/agent_service.dart';
 import '../services/agent_conversation_store.dart';
+import '../services/agent_memory_store.dart';
 import '../services/agent_settings_store.dart';
 import '../services/agent_tool_registry.dart';
 import '../services/campus_agent_tools.dart';
@@ -224,6 +225,13 @@ class _AgentPageState extends ConsumerState<AgentPage> {
       setState(() => _error = '当前会话已达 20 轮，请新建会话后继续');
       return;
     }
+    final memoryStore = ref.read(agentMemoriesProvider);
+    await memoryStore.load();
+    if (!mounted) return;
+    if (memoryStore.loadError != null) {
+      setState(() => _error = memoryStore.loadError);
+      return;
+    }
     final token = CancelToken();
     _cancelToken = token;
     _conversationId ??=
@@ -256,6 +264,7 @@ class _AgentPageState extends ConsumerState<AgentPage> {
             widget.tools ??
             buildCampusAgentTools(ref, openService: _openService),
         context: AgentToolContext(cancelToken: token, confirm: _confirm),
+        memories: memoryStore.items.map((item) => item.content).toList(),
         onActivity: (label) {
           if (mounted && !token.isCancelled) setState(() => _activity = label);
         },

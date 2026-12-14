@@ -181,7 +181,7 @@ class _WebViewDetailPageState extends ConsumerState<WebViewDetailPage> {
                           width: 44,
                           decoration: BoxDecoration(
                             color: isDarkBackground
-                                ? Colors.white.withOpacity(0.15)
+                                ? Colors.white.withValues(alpha: 0.15)
                                 : Colors.white,
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(color: dividerColor, width: 0.5),
@@ -213,7 +213,7 @@ class _WebViewDetailPageState extends ConsumerState<WebViewDetailPage> {
                     height: 32,
                     decoration: BoxDecoration(
                       color: isDarkBackground
-                          ? Colors.white.withOpacity(0.15)
+                          ? Colors.white.withValues(alpha: 0.15)
                           : Colors.white,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: dividerColor, width: 0.5),
@@ -407,6 +407,11 @@ class _WebViewDetailPageState extends ConsumerState<WebViewDetailPage> {
                                 );
                                 if (parts.length > 1) {
                                   final notificationId = parts[1];
+                                  if (!RegExp(
+                                    r'^[A-Za-z0-9_-]{1,128}$',
+                                  ).hasMatch(notificationId)) {
+                                    return NavigationActionPolicy.CANCEL;
+                                  }
                                   final callbackIds = [
                                     'postnotificationwithid-$notificationId',
                                     'id-$notificationId',
@@ -482,15 +487,17 @@ class _WebViewDetailPageState extends ConsumerState<WebViewDetailPage> {
                       onProgressChanged: (controller, progress) {
                         setState(() => _progress = progress / 100);
                       },
-                      onLoadHttpError:
-                          (controller, url, statusCode, description) async {
+                      onReceivedHttpError:
+                          (controller, request, errorResponse) async {
+                            if (request.isForMainFrame != true) return;
+                            final url = request.url;
                             final currentUrl = await controller.getUrl();
-                            if (url != null &&
-                                url.toString() == currentUrl.toString()) {
-                              if (!mounted) return;
+                            if (url.toString() == currentUrl.toString() &&
+                                mounted) {
                               setState(() {
                                 _errorMessage =
-                                    'HTTP $statusCode: $description';
+                                    'HTTP ${errorResponse.statusCode ?? '未知'}: '
+                                    '${errorResponse.reasonPhrase ?? ''}';
                                 _isLoading = false;
                               });
                             }

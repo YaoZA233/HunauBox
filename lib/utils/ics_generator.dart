@@ -185,7 +185,7 @@ class IcsGenerator {
     }
 
     if (endWeek != null) {
-      buffer.writeln('周次：第$startWeek-${endWeek}周');
+      buffer.writeln('周次：第$startWeek-$endWeek周');
     } else {
       buffer.writeln('周次：第$startWeek周');
     }

@@ -31,8 +31,9 @@ void main() {
           method,
           Uri.parse('http://127.0.0.1:${api.port}$path'),
         );
-        if (token != null)
+        if (token != null) {
           req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+        }
         if (origin != null) req.headers.set('Origin', origin);
         if (host != null) req.headers.set('Host', host);
         final res = await req.close();

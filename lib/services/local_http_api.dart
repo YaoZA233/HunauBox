@@ -138,7 +138,7 @@ class LocalCampusHttpApi {
     );
     server.listen((request) {
       late final Future<void> operation;
-      operation = api._handle(request).catchError((Object _, StackTrace __) {
+      operation = api._handle(request).catchError((Object _, StackTrace _) {
         // Closing the listener can interrupt the response stream.
       });
       api._activeRequests.add(operation);

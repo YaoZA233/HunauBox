@@ -153,9 +153,9 @@ class _SunshinePageState extends ConsumerState<SunshinePage> {
     ),
     child: Row(
       children: [
-        _stat(c, '${stats?.total ?? '—'}', '全部'),
-        _stat(c, '${stats?.processing ?? '—'}', '办理中'),
-        _stat(c, '${stats?.completed ?? '—'}', '已办结'),
+        _stat(c, stats?.total.toString() ?? '—', '全部'),
+        _stat(c, stats?.processing.toString() ?? '—', '办理中'),
+        _stat(c, stats?.completed.toString() ?? '—', '已办结'),
       ],
     ),
   );

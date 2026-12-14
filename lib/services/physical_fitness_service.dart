@@ -442,8 +442,9 @@ class PhysicalFitnessService {
     )) {
       final uri = _navigationUri(element);
       if (uri?.path != '/spQuery' ||
-          uri?.queryParameters['method'] != 'scoreTotal')
+          uri?.queryParameters['method'] != 'scoreTotal') {
         continue;
+      }
       final form = element.localName == 'form' ? element : null;
       if (form == null) {
         return (uri: uri!, method: 'GET', fields: const {});
@@ -484,8 +485,9 @@ class PhysicalFitnessService {
     final uri = base.resolve(raw.trim().replaceAll('&amp;', '&'));
     if (uri.host != base.host ||
         uri.userInfo.isNotEmpty ||
-        (uri.scheme != 'http' && uri.scheme != 'https'))
+        (uri.scheme != 'http' && uri.scheme != 'https')) {
       return null;
+    }
     return uri;
   }
 

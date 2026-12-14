@@ -23,7 +23,7 @@ class TimetableStorage {
   Future<bool> hasLocalTimetable() async {
     try {
       final file = await _getFile();
-      return file.exists();
+      return await file.exists();
     } catch (e) {
       return false;
     }
@@ -42,7 +42,7 @@ class TimetableStorage {
     try {
       final file = await _getFile();
       if (await file.exists()) {
-        return file.readAsString();
+        return await file.readAsString();
       }
       return null;
     } catch (e) {
@@ -253,6 +253,65 @@ class TimetableStorage {
       await CourseNotificationService.instance.rescheduleIfEnabled();
     } catch (e) {
       AppLogger.instance.w('课表同步成功，但课程通知重排失败: $e');
+    }
+  }
+
+  /// Replaces the local timetable files from an already validated backup.
+  /// Existing bytes are retained so failed writes can restore the prior state.
+  Future<void> restoreBackup({
+    required List<CourseModel> courses,
+    required List<TimetableAdjustment> adjustments,
+    required DateTime firstWeekMonday,
+    required String semester,
+  }) async {
+    final directory = await getApplicationDocumentsDirectory();
+    const fileNames = [
+      _fileName,
+      _metaFileName,
+      _courseListFileName,
+      _adjustmentFileName,
+    ];
+    final previous = <String, List<int>?>{};
+    for (final name in fileNames) {
+      final file = File('${directory.path}/$name');
+      previous[name] = await file.exists() ? await file.readAsBytes() : null;
+    }
+
+    try {
+      final ics = IcsGenerator.generate(courses, firstWeekMonday);
+      await saveTimetable(ics);
+      await saveCourseList(courses);
+      await saveMetadata(
+        semester: semester,
+        firstWeekMonday: firstWeekMonday,
+      );
+      await saveAdjustments(adjustments);
+    } catch (error) {
+      Object? rollbackError;
+      for (final name in fileNames.reversed) {
+        final file = File('${directory.path}/$name');
+        try {
+          final bytes = previous[name];
+          if (bytes == null) {
+            if (await file.exists()) await file.delete();
+          } else {
+            await file.writeAsBytes(bytes, flush: true);
+          }
+        } catch (restoreError) {
+          rollbackError ??= restoreError;
+        }
+      }
+      if (rollbackError != null) {
+        AppLogger.instance.e('课表备份恢复失败，回滚原课表时也发生错误: $rollbackError');
+        throw Exception('恢复失败，原课表回滚未能完整完成：$error');
+      }
+      rethrow;
+    }
+
+    try {
+      await CourseNotificationService.instance.rescheduleIfEnabled();
+    } catch (error) {
+      AppLogger.instance.w('课表备份恢复成功，但课程通知重排失败: $error');
     }
   }
 

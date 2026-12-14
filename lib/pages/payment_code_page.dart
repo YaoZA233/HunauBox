@@ -31,11 +31,13 @@ class _PaymentCodePageState extends ConsumerState<PaymentCodePage>
   bool _isLoading = true;
   bool _isRefreshing = false;
   bool _isPolling = false;
+  bool _refreshRetryPending = false;
   String? _error;
   String? _paycode;
   String? _userInfo;
   Uint8List? _qrBytes;
   int _refreshCountdown = 60;
+  int _paymentCodeGeneration = 0;
   Timer? _refreshTimer;
   Timer? _statusTimer;
 
@@ -59,6 +61,7 @@ class _PaymentCodePageState extends ConsumerState<PaymentCodePage>
     if (state == AppLifecycleState.resumed) {
       _loadPaymentCode();
     } else if (state == AppLifecycleState.paused) {
+      _paymentCodeGeneration++;
       _refreshTimer?.cancel();
       _statusTimer?.cancel();
     }
@@ -67,6 +70,7 @@ class _PaymentCodePageState extends ConsumerState<PaymentCodePage>
   Future<void> _loadPaymentCode({bool isSilent = false}) async {
     if (!mounted || _isRefreshing) return;
     _isRefreshing = true;
+    _paymentCodeGeneration++;
     if (_qrBytes == null || !isSilent) {
       setState(() {
         if (_qrBytes == null) _isLoading = true;
@@ -93,6 +97,7 @@ class _PaymentCodePageState extends ConsumerState<PaymentCodePage>
         _userInfo = data.info;
         _isLoading = false;
         _error = null;
+        _refreshRetryPending = false;
         _refreshCountdown = 60;
       });
       _startTimers();
@@ -102,6 +107,10 @@ class _PaymentCodePageState extends ConsumerState<PaymentCodePage>
       setState(() {
         if (_qrBytes == null || !isSilent) _isLoading = false;
         if (_qrBytes == null || !isSilent) _error = e.toString();
+        if (_qrBytes != null) {
+          _refreshRetryPending = true;
+          _refreshCountdown = 10;
+        }
       });
     } finally {
       _isRefreshing = false;
@@ -111,6 +120,11 @@ class _PaymentCodePageState extends ConsumerState<PaymentCodePage>
   void _startTimers() {
     _refreshTimer?.cancel();
     _statusTimer?.cancel();
+    final lifecycleState = WidgetsBinding.instance.lifecycleState;
+    if (lifecycleState == AppLifecycleState.paused ||
+        lifecycleState == AppLifecycleState.detached) {
+      return;
+    }
     _refreshTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       if (_refreshCountdown <= 1) {
@@ -127,6 +141,7 @@ class _PaymentCodePageState extends ConsumerState<PaymentCodePage>
   Future<void> _queryStatus() async {
     final paycode = _paycode;
     if (paycode == null || _isPolling || !mounted) return;
+    final generation = _paymentCodeGeneration;
     _isPolling = true;
     try {
       final result = await ref
@@ -134,6 +149,8 @@ class _PaymentCodePageState extends ConsumerState<PaymentCodePage>
           .campusCard
           .queryOrderStatus(paycode);
       if (!mounted ||
+          generation != _paymentCodeGeneration ||
+          paycode != _paycode ||
           result['success'] != true ||
           result['resultData'] is! Map) {
         return;
@@ -301,10 +318,14 @@ class _PaymentCodePageState extends ConsumerState<PaymentCodePage>
               Text(
                 _isRefreshing
                     ? '正在更新付款码…'
+                    : _refreshRetryPending
+                    ? '更新失败，$_refreshCountdown 秒后重试'
                     : '$_refreshCountdown 秒后自动更新',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
+                  color: _refreshRetryPending
+                      ? colors.error
+                      : colors.onSurfaceVariant,
                 ),
               ),
               const SizedBox(height: 12),

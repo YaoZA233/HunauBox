@@ -26,6 +26,10 @@ import '../widgets/weather_widgets.dart';
 import '../widgets/campus_progress_bar.dart';
 import '../widgets/campus_loading_mark.dart';
 import 'function_page.dart';
+import 'library_book_search_page.dart';
+import 'library_borrowing_page.dart';
+import 'library_seat_reserve_page.dart';
+import 'semester_recap_page.dart';
 import 'empty_classroom_page.dart';
 import 'score_page.dart';
 import 'timetable_page.dart';
@@ -1403,6 +1407,34 @@ class _HomePageState extends ConsumerState<HomePage>
       await Navigator.of(
         context,
       ).push(MaterialPageRoute(builder: (_) => const EmptyClassroomPage()));
+      return;
+    }
+
+    if (id == 'library_books') {
+      await Navigator.of(
+        context,
+      ).push(MaterialPageRoute(builder: (_) => const LibraryBookSearchPage()));
+      return;
+    }
+
+    if (id == 'library_borrowing') {
+      await Navigator.of(
+        context,
+      ).push(MaterialPageRoute(builder: (_) => const LibraryBorrowingPage()));
+      return;
+    }
+
+    if (id == 'library_seat_reserve') {
+      await Navigator.of(
+        context,
+      ).push(MaterialPageRoute(builder: (_) => const LibrarySeatReservePage()));
+      return;
+    }
+
+    if (id == 'semester_recap') {
+      await Navigator.of(
+        context,
+      ).push(MaterialPageRoute(builder: (_) => const SemesterRecapPage()));
       return;
     }
 

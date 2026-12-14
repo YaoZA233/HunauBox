@@ -586,8 +586,9 @@ AgentToolRegistry buildCampusAgentTools(
         final inWeek = WeekParser.parseWeeks(course.weeks).contains(sourceWeek);
         return sameName && inWeek && course.dayOfWeek == sourceDay;
       }).toList();
-      if (candidates.isEmpty)
+      if (candidates.isEmpty) {
         throw const AgentException('没有找到符合课程名、源周次和星期的课程，请先查询课表确认参数');
+      }
       if (candidates.length > 1) {
         throw AgentException(
           '匹配到多门课程：${candidates.take(5).map((e) => '${e.name}（周${e.dayOfWeek}第${e.periods}节）').join('、')}，请补充更完整的课程名称',
@@ -598,8 +599,9 @@ AgentToolRegistry buildCampusAgentTools(
       final conflicts = courses
           .where((other) {
             if (other.id == course.id) return false;
-            if (!WeekParser.parseWeeks(other.weeks).contains(targetWeek))
+            if (!WeekParser.parseWeeks(other.weeks).contains(targetWeek)) {
               return false;
+            }
             return other.dayOfWeek == targetDay &&
                 other.startPeriod <= targetEnd &&
                 other.endPeriod >= targetStart;
@@ -617,10 +619,12 @@ AgentToolRegistry buildCampusAgentTools(
               : '新安排：第$targetWeek周 星期$targetDay 第$targetStart-$targetEnd节',
         )
         ..writeln(note.isEmpty ? '备注：无' : '备注：$note');
-      if (conflicts.isNotEmpty)
+      if (conflicts.isNotEmpty) {
         detail.writeln('提示：目标时段已有课程「${conflicts.join('、')}」，请确认是否继续。');
-      if (!await ctx.askConfirmation('确认 AI 调课', detail.toString()))
+      }
+      if (!await ctx.askConfirmation('确认 AI 调课', detail.toString())) {
         return {'cancelled': true, 'message': '用户取消，未修改课表'};
+      }
       ctx.checkActive();
       final adjustment = TimetableAdjustment(
         id: '${course.id}_$sourceWeek',
@@ -696,8 +700,9 @@ AgentToolRegistry buildCampusAgentTools(
                 course.dayOfWeek == day,
           )
           .toList();
-      if (matches.length != 1)
+      if (matches.length != 1) {
         throw const AgentException('没有唯一匹配到需要恢复的课程，请先查询课表并补充课程名称、周次和星期');
+      }
       final course = matches.single;
       final existing = await storage.readAdjustments();
       final found = existing
@@ -709,8 +714,9 @@ AgentToolRegistry buildCampusAgentTools(
       if (!await ctx.askConfirmation(
         '恢复原课表',
         '将删除「${course.name}」第$week周星期$day的临时安排，恢复原始课表。',
-      ))
+      )) {
         return {'cancelled': true};
+      }
       ctx.checkActive();
       await storage.saveAdjustments(
         existing

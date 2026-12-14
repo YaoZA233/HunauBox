@@ -127,7 +127,7 @@ class _NoticeDetailScreenState extends ConsumerState<NoticeDetailScreen> {
                 radius: 12,
                 backgroundColor: Theme.of(
                   context,
-                ).primaryColor.withOpacity(0.1),
+                ).primaryColor.withValues(alpha: 0.1),
                 child: Icon(
                   Icons.person,
                   size: 14,

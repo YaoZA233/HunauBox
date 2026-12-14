@@ -73,13 +73,15 @@ class OverviewCardLayoutStore {
             .map(OverviewCardSlot.decode)
             .whereType<OverviewCardSlot>()
             .toList();
-        return _addNewCards(
+        return await _addNewCards(
           preferences,
           layout.isEmpty && encoded.isNotEmpty ? defaultLayout : layout,
         );
       }
       final legacy = _migrateLegacyOrder(preferences);
-      return legacy == null ? defaultLayout : _addNewCards(preferences, legacy);
+      return legacy == null
+          ? defaultLayout
+          : await _addNewCards(preferences, legacy);
     } on TypeError {
       return defaultLayout;
     }
