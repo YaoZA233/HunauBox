@@ -419,7 +419,11 @@ class _TimetablePageState extends State<TimetablePage> {
     try {
       final directory = await getTemporaryDirectory();
       final file = File('${directory.path}/hunau_timetable.ics');
-      final ics = IcsGenerator.generate(_courses, firstWeekMonday);
+      final ics = IcsGenerator.generate(
+        _courses,
+        firstWeekMonday,
+        adjustments: _adjustments,
+      );
       await file.writeAsString(ics, flush: true);
       await SharePlus.instance.share(
         ShareParams(

@@ -5,8 +5,8 @@ import '../services/app_logger.dart';
 
 /// 本地原子写盘与损坏隔离工具
 ///
-/// 1. 原子写盘：先写入临时文件 `${file.path}.tmp`（带 `flush: true`），
-///    再通过 `tmpFile.rename(file.path)` 原子替换，防止写入中途断电/崩溃导致 0 字节损坏。
+/// 1. 原子写盘：先写入同一文件系统上的独立临时文件（带 `flush: true`），
+///    再通过重命名原子替换，防止写入中途断电/崩溃导致 0 字节损坏。
 ///    在写入前如果原文件存在且有效，自动保留/更新 `${file.path}.bak` 备份文件。
 ///
 /// 2. 损坏隔离与容灾恢复：读取 JSON 遇到 `FormatException` 或损坏时，
@@ -15,47 +15,55 @@ import '../services/app_logger.dart';
 class AtomicStorageHelper {
   static final _logger = AppLogger.instance;
 
-  /// 原子写入字符串到文件。
-  static Future<void> atomicWriteString(File file, String content) async {
+  static final Map<String, Future<void>> _writes = {};
+
+  static Future<T> _serialize<T>(File file, Future<T> Function() operation) {
+    final key = file.absolute.path;
+    final previous = _writes[key];
+    final result = (previous ?? Future<void>.value()).then((_) => operation());
+    late final Future<void> completion;
+    completion = result
+        .then<void>((_) {}, onError: (Object _, StackTrace _) {})
+        .whenComplete(() {
+          if (identical(_writes[key], completion)) _writes.remove(key);
+        });
+    _writes[key] = completion;
+    return result;
+  }
+
+  /// 同一文件的写入按调用顺序执行；替换失败时保留旧文件。
+  static Future<void> atomicWriteString(File file, String content) =>
+      _serialize(file, () => _writeString(file, content));
+
+  static Future<void> _writeString(File file, String content) async {
     final parentDir = file.parent;
     if (!await parentDir.exists()) {
       await parentDir.create(recursive: true);
     }
-
-    final tmpFile = File('${file.path}.tmp');
+    final temporaryDirectory = await parentDir.createTemp('.hunaubox-write-');
     try {
+      final tmpFile = File('${temporaryDirectory.path}/content');
       await tmpFile.writeAsString(content, flush: true);
 
-      // 在替换前，如果原文件存在且非空，先备份至 .bak
+      // Only replace the previous backup if the current file contains valid JSON.
       if (await file.exists()) {
         try {
-          final length = await file.length();
-          if (length > 0) {
-            final bakFile = File('${file.path}.bak');
-            await file.copy(bakFile.path);
-          }
-        } catch (e) {
-          _logger.w('Failed to create backup (.bak) for ${file.path}: $e');
+          final previous = await file.readAsString();
+          jsonDecode(previous);
+          final tempBackup = File('${temporaryDirectory.path}/backup');
+          await tempBackup.writeAsString(previous, flush: true);
+          await tempBackup.rename('${file.path}.bak');
+        } catch (_) {
+          _logger.w('Failed to create backup (.bak) for ${file.path}');
         }
       }
-
-      // 原子重命名替换
+      // Never delete the old file as a fallback: if the platform cannot replace
+      // it atomically, report the failure and leave the original in place.
+      await tmpFile.rename(file.path);
+    } finally {
       try {
-        await tmpFile.rename(file.path);
-      } on FileSystemException {
-        // Windows 等平台上若目标文件已存在可能报错，退化为删除后重命名
-        if (await file.exists()) {
-          await file.delete();
-        }
-        await tmpFile.rename(file.path);
-      }
-    } catch (e) {
-      if (await tmpFile.exists()) {
-        try {
-          await tmpFile.delete();
-        } catch (_) {}
-      }
-      rethrow;
+        await temporaryDirectory.delete(recursive: true);
+      } catch (_) {}
     }
   }
 
@@ -82,11 +90,7 @@ class AtomicStorageHelper {
 
     // 0 字节文件被视为写入中断残留损坏
     if (content.trim().isEmpty) {
-      return await _isolateAndRecover(
-        file,
-        logTag,
-        'File is empty (0 bytes)',
-      );
+      return await _isolateAndRecover(file, logTag, 'File is empty (0 bytes)');
     }
 
     try {
@@ -120,7 +124,9 @@ class AtomicStorageHelper {
         '[$logTag] Corrupted file ${file.path} ($reason) quarantined to ${corruptedFile.path}',
       );
     } catch (e) {
-      _logger.e('[$logTag] Failed to quarantine corrupted file ${file.path}: $e');
+      _logger.e(
+        '[$logTag] Failed to quarantine corrupted file ${file.path}: $e',
+      );
     }
 
     // 检查并尝试从 .bak 恢复

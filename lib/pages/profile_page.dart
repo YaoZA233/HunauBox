@@ -99,7 +99,7 @@ class ProfilePage extends StatelessWidget {
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: colors.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(24),
               border: Border.all(color: colors.outlineVariant),
             ),
             child: Row(
@@ -160,7 +160,7 @@ class ProfilePage extends StatelessWidget {
           Container(
             decoration: BoxDecoration(
               color: colors.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(24),
               border: Border.all(color: colors.outlineVariant),
             ),
             child: Column(
@@ -261,7 +261,7 @@ class _ProfileMenuItem extends StatelessWidget {
           color: colors.onSurfaceVariant,
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 3),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         onTap: onTap,
       ),
     );

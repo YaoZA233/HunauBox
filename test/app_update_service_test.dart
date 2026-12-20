@@ -301,4 +301,45 @@ void main() {
     expect(file.parent.path, publicDir.path);
     expect(await file.readAsBytes(), [1, 2, 3, 4]);
   });
+
+  test('下载失败不会删除或覆盖 Download 中已有的同名安装包', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'hunau_update_existing_',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final existing = File('${directory.path}/app-release.apk');
+    await existing.writeAsString('previous file');
+    final service = AppUpdateService(
+      dio: Dio()
+        ..httpClientAdapter = SessionHttpAdapter(
+          (_) => sessionResponse('failure', status: 503),
+        ),
+      publicDownloadsDirectory: () async => directory,
+    );
+    await expectLater(
+      service.downloadApk(releaseWith(['app-release.apk'])),
+      throwsA(isA<AppUpdateException>()),
+    );
+    expect(await existing.readAsString(), 'previous file');
+  });
+
+  test('下载成功时保留同名旧文件并返回新文件', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'hunau_update_existing_',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final existing = File('${directory.path}/app-release.apk');
+    await existing.writeAsString('previous file');
+    final service = AppUpdateService(
+      dio: Dio()
+        ..httpClientAdapter = SessionHttpAdapter(
+          (_) => ResponseBody.fromBytes([1, 2, 3], 200),
+        ),
+      publicDownloadsDirectory: () async => directory,
+    );
+    final result = await service.downloadApk(releaseWith(['app-release.apk']));
+    expect(result.path, isNot(existing.path));
+    expect(await existing.readAsString(), 'previous file');
+    expect(await result.readAsBytes(), [1, 2, 3]);
+  });
 }

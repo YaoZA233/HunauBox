@@ -444,11 +444,14 @@ class AppUpdateService {
     final useMediaStore = Platform.isAndroid && publicDirectory == null;
     final directory = publicDirectory ?? await _fallbackUpdateDirectory();
     final safeName = asset.name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-    final file = File('${directory.path}/$safeName');
+    Directory? temporaryDirectory;
+    File? reservedOutput;
     try {
+      temporaryDirectory = await directory.createTemp('.hunaubox-update-');
+      final download = File('${temporaryDirectory.path}/$safeName');
       await _dio.download(
         asset.downloadUrl,
-        file.path,
+        download.path,
         onReceiveProgress: onProgress,
         options: Options(
           followRedirects: true,
@@ -460,28 +463,54 @@ class AppUpdateService {
           },
         ),
       );
-      if (!await file.exists() || await file.length() == 0) {
+      if (!await download.exists() || await download.length() == 0) {
         throw const AppUpdateException('下载结果为空，请稍后重试');
       }
       if (useMediaStore) {
         final path = await _downloadsChannel.invokeMethod<String>('saveApk', {
-          'path': file.path,
+          'path': download.path,
           'name': safeName,
         });
         if (path == null || path.isEmpty) {
           throw const AppUpdateException('无法保存到 Download 目录');
         }
-        await file.delete();
         return File(path);
       }
-      return file;
+      reservedOutput = await _reserveDownloadFile(directory, safeName);
+      await download.copy(reservedOutput.path);
+      return reservedOutput;
     } catch (error) {
       try {
-        if (await file.exists()) await file.delete();
+        if (reservedOutput != null && await reservedOutput.exists()) {
+          await reservedOutput.delete();
+        }
       } catch (_) {}
       if (error is AppUpdateException) rethrow;
       throw const AppUpdateException('安装包下载失败，请稍后重试');
+    } finally {
+      try {
+        if (temporaryDirectory != null && await temporaryDirectory.exists()) {
+          await temporaryDirectory.delete(recursive: true);
+        }
+      } catch (_) {}
     }
+  }
+
+  /// Atomically reserves an unused name, preserving existing user files even
+  /// if multiple downloads finish at the same time.
+  Future<File> _reserveDownloadFile(Directory directory, String name) async {
+    final stem = name.substring(0, name.length - 4);
+    for (var index = 0; index < 10000; index++) {
+      final candidateName = index == 0 ? name : '$stem ($index).apk';
+      final candidate = File('${directory.path}/$candidateName');
+      try {
+        return await candidate.create(exclusive: true);
+      } on FileSystemException {
+        if (await candidate.exists()) continue;
+        rethrow;
+      }
+    }
+    throw const AppUpdateException('下载目录中同名文件过多，请整理后重试');
   }
 
   Future<Directory> _fallbackUpdateDirectory() async {

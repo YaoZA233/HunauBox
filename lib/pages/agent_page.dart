@@ -49,6 +49,7 @@ class _AgentPageState extends ConsumerState<AgentPage> {
   late final AgentService _service = widget.service ?? AgentService();
   CancelToken? _cancelToken;
   bool _busy = false;
+  bool _turnStarted = false;
   String? _activity;
   String? _error;
   late final AgentConversationStore _conversations = ref.read(
@@ -110,7 +111,7 @@ class _AgentPageState extends ConsumerState<AgentPage> {
   void _interruptTurn() {
     _cancelToken?.cancel();
     _cancelToken = null;
-    if (_busy) {
+    if (_turnStarted) {
       _messages.add(
         const AgentDisplayMessage(
           'assistant',
@@ -122,6 +123,7 @@ class _AgentPageState extends ConsumerState<AgentPage> {
       unawaited(_saveConversation());
     }
     _busy = false;
+    _turnStarted = false;
     _activity = null;
   }
 
@@ -225,15 +227,25 @@ class _AgentPageState extends ConsumerState<AgentPage> {
       setState(() => _error = '当前会话已达 20 轮，请新建会话后继续');
       return;
     }
-    final memoryStore = ref.read(agentMemoriesProvider);
-    await memoryStore.load();
-    if (!mounted) return;
-    if (memoryStore.loadError != null) {
-      setState(() => _error = memoryStore.loadError);
-      return;
-    }
     final token = CancelToken();
     _cancelToken = token;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _activity = '正在准备';
+    });
+    final memoryStore = ref.read(agentMemoriesProvider);
+    await memoryStore.load();
+    if (!mounted || token.isCancelled) return;
+    if (memoryStore.loadError != null) {
+      setState(() {
+        _busy = false;
+        _activity = null;
+        _error = memoryStore.loadError;
+        _cancelToken = null;
+      });
+      return;
+    }
     _conversationId ??=
         '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 32)}';
     final requestHistory = [
@@ -244,6 +256,7 @@ class _AgentPageState extends ConsumerState<AgentPage> {
       _busy = true;
       _error = null;
       _activity = '正在思考';
+      _turnStarted = true;
       _messages.add(AgentDisplayMessage('user', text));
       _history = [
         ...requestHistory,
@@ -272,6 +285,7 @@ class _AgentPageState extends ConsumerState<AgentPage> {
       if (!mounted || token.isCancelled) return;
       setState(() {
         _busy = false;
+        _turnStarted = false;
         _activity = null;
         _history = result.history;
         _messages.add(
@@ -292,6 +306,7 @@ class _AgentPageState extends ConsumerState<AgentPage> {
       final errorMessage = e is AgentException ? e.message : '请求未完成，请检查配置或稍后重试';
       setState(() {
         _busy = false;
+        _turnStarted = false;
         _activity = null;
         _error = null;
         _messages.add(
@@ -303,7 +318,9 @@ class _AgentPageState extends ConsumerState<AgentPage> {
       if (mounted && identical(_cancelToken, token)) {
         setState(() {
           _busy = false;
+          _turnStarted = false;
           _activity = null;
+          _cancelToken = null;
         });
       }
     }

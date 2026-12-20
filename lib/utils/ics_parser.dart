@@ -42,7 +42,7 @@ class IcsParser {
 
   static List<CourseModel>? _parseEvent(String event) {
     try {
-      final lines = event.split('\n');
+      final lines = event.replaceAll(RegExp(r'\r?\n[ \t]'), '').split('\n');
 
       String? summary;
       String? location;
@@ -52,27 +52,40 @@ class IcsParser {
       String? rrule;
 
       bool inDescription = false;
+      bool inAlarm = false;
 
       for (final line in lines) {
         final trimmed = line.trim();
+        if (trimmed == 'BEGIN:VALARM') {
+          inAlarm = true;
+          inDescription = false;
+          continue;
+        }
+        if (trimmed == 'END:VALARM') {
+          inAlarm = false;
+          continue;
+        }
+        if (inAlarm) continue;
 
         if (trimmed.startsWith('SUMMARY:')) {
-          summary = trimmed.substring(8);
+          summary = _unescapeText(trimmed.substring(8));
           inDescription = false;
         } else if (trimmed.startsWith('LOCATION:')) {
-          location = trimmed.substring(9);
+          location = _unescapeText(trimmed.substring(9));
           inDescription = false;
         } else if (trimmed.startsWith('DESCRIPTION:')) {
           final firstLine = trimmed.substring(12);
           if (firstLine.isNotEmpty) {
-            descriptionLines.add(firstLine);
+            descriptionLines.add(_unescapeText(firstLine));
           }
           inDescription = true;
-        } else if (trimmed.startsWith('DTSTART:')) {
-          dtstart = trimmed.substring(8);
+        } else if (trimmed.startsWith('DTSTART:') ||
+            trimmed.startsWith('DTSTART;')) {
+          dtstart = trimmed.substring(trimmed.indexOf(':') + 1);
           inDescription = false;
-        } else if (trimmed.startsWith('DTEND:')) {
-          dtend = trimmed.substring(6);
+        } else if (trimmed.startsWith('DTEND:') ||
+            trimmed.startsWith('DTEND;')) {
+          dtend = trimmed.substring(trimmed.indexOf(':') + 1);
           inDescription = false;
         } else if (trimmed.startsWith('RRULE:')) {
           rrule = trimmed.substring(6);
@@ -87,7 +100,9 @@ class IcsParser {
         }
       }
 
-      final description = descriptionLines.isEmpty ? null : descriptionLines.join('\n');
+      final description = descriptionLines.isEmpty
+          ? null
+          : descriptionLines.join('\n');
 
       if (summary == null || dtstart == null) {
         return null;
@@ -100,13 +115,17 @@ class IcsParser {
 
       final dayOfWeek = startDate.weekday;
       final startPeriod = _timeToPeriod(startDate.hour, startDate.minute);
-      final endPeriod = dtend != null ? _timeToPeriodFromEnd(dtend, startDate) : startPeriod;
+      final endPeriod = dtend != null
+          ? _timeToPeriodFromEnd(dtend, startDate)
+          : startPeriod;
 
       String weeks = '1';
       String teacher = '';
 
       if (description != null) {
-        final weekMatch = RegExp(r'周次[：:]\s*第([\d,\-]+)周').firstMatch(description);
+        final weekMatch = RegExp(
+          r'周次[：:]\s*第([\d,\-]+)周',
+        ).firstMatch(description);
         if (weekMatch != null) {
           weeks = '${weekMatch.group(1)}(周)';
         }
@@ -144,6 +163,14 @@ class IcsParser {
       return null;
     }
   }
+
+  static String _unescapeText(String value) => value.replaceAllMapped(
+    RegExp(r'\\([nN\\;,])'),
+    (match) => switch (match.group(1)!) {
+      'n' || 'N' => '\n',
+      final escaped => escaped,
+    },
+  );
 
   static DateTime? _parseIcsDateTime(String dateTimeStr) {
     try {

@@ -72,6 +72,10 @@ class RoomSelectionService implements ElectricityGateway {
       _store.saveSavedBalance(info, slot: slot);
 
   @override
+  Future<void> clearSavedBalance({int slot = 0}) =>
+      _store.clearSavedBalance(slot: slot);
+
+  @override
   Future<List<ElectricityArea>> getAreas() async {
     areaCalls++;
     return [ElectricityArea(id: '芷兰', name: '芷兰')];

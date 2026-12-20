@@ -463,26 +463,39 @@ class _HomePageState extends ConsumerState<HomePage>
                       .whereType<QuickActionItem>()
                       .toList();
 
-                  return GridView.builder(
-                    shrinkWrap: true,
-                    padding: EdgeInsets.zero,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: items.length,
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 4,
-                          mainAxisSpacing: 6,
-                          crossAxisSpacing: 6,
-                          childAspectRatio: 0.72,
-                        ),
-                    itemBuilder: (context, index) {
-                      final item = items[index];
-                      return _buildQuickAction(
-                        item.icon,
-                        item.label,
-                        onTap: () => _handleQuickActionTap(item.id),
-                      );
-                    },
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.md,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: colors.outlineVariant.withValues(alpha: 0.48),
+                      ),
+                    ),
+                    child: GridView.builder(
+                      shrinkWrap: true,
+                      padding: EdgeInsets.zero,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: items.length,
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 4,
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 4,
+                            childAspectRatio: 0.72,
+                          ),
+                      itemBuilder: (context, index) {
+                        final item = items[index];
+                        return _buildQuickAction(
+                          item.icon,
+                          item.label,
+                          onTap: () => _handleQuickActionTap(item.id),
+                        );
+                      },
+                    ),
                   );
                 },
               ),
@@ -563,7 +576,8 @@ class _HomePageState extends ConsumerState<HomePage>
     final progress = (_progressPercent / 100).clamp(0.0, 1.0);
 
     return AppCard(
-      variant: AppCardVariant.outlined,
+      variant: AppCardVariant.elevated,
+      borderRadius: BorderRadius.circular(26),
       padding: const EdgeInsets.all(AppSpacing.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

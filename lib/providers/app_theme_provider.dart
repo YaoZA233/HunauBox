@@ -94,7 +94,9 @@ ThemeData buildBaseAppTheme({
     brightness: brightness,
     primaryColor: themeColor,
     colorScheme: scheme,
-    scaffoldBackgroundColor: background.hasImage ? Colors.transparent : surface,
+    scaffoldBackgroundColor: background.hasImage
+        ? Colors.transparent
+        : scheme.surfaceContainerHighest,
     textTheme: textTheme.copyWith(
       headlineSmall: textTheme.headlineSmall?.copyWith(
         fontWeight: FontWeight.w700,
@@ -140,21 +142,22 @@ ThemeData buildBaseAppTheme({
       iconColor: scheme.onSurfaceVariant,
       textColor: scheme.onSurface,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
     inputDecorationTheme: InputDecorationTheme(
-      filled: false,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      filled: true,
+      fillColor: scheme.surface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(16),
         borderSide: BorderSide(color: outline),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(16),
         borderSide: BorderSide(color: outline),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(16),
         borderSide: BorderSide(color: scheme.primary, width: 1.5),
       ),
     ),
@@ -163,7 +166,7 @@ ThemeData buildBaseAppTheme({
         minimumSize: const Size(0, 48),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ).copyWith(foregroundBuilder: AppPressScale.buttonBuilder),
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -171,7 +174,7 @@ ThemeData buildBaseAppTheme({
         foregroundBuilder: AppPressScale.buttonBuilder,
         minimumSize: const WidgetStatePropertyAll(Size(0, 48)),
         shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         ),
       ),
     ),

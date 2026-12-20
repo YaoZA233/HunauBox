@@ -1,9 +1,15 @@
 import 'package:chilleast_core/chilleast_core.dart';
 
+import '../models/timetable_adjustment.dart';
+import '../services/timetable_adjustment_service.dart';
 import '../utils/date_calculator.dart';
 
 class IcsGenerator {
-  static String generate(List<CourseModel> courses, DateTime firstWeekMonday) {
+  static String generate(
+    List<CourseModel> courses,
+    DateTime firstWeekMonday, {
+    List<TimetableAdjustment> adjustments = const [],
+  }) {
     final buffer = StringBuffer();
 
     buffer.writeln('BEGIN:VCALENDAR');
@@ -14,12 +20,31 @@ class IcsGenerator {
     buffer.writeln('X-WR-CALNAME:湖南农业大学课表');
     buffer.writeln('X-WR-TIMEZONE:Asia/Shanghai');
 
-    for (final course in courses) {
-      _generateCourseEvents(buffer, course, firstWeekMonday);
+    if (adjustments.isEmpty) {
+      for (final course in courses) {
+        _generateCourseEvents(buffer, course, firstWeekMonday);
+      }
+    } else {
+      for (final slot in TimetableAdjustmentService.slots(
+        courses,
+        adjustments,
+      )) {
+        if (slot.cancelled) continue;
+        _generateSingleEvent(
+          buffer,
+          slot.course,
+          firstWeekMonday,
+          slot.week,
+          day: slot.day,
+          start: slot.start,
+          end: slot.end,
+          sourceWeek: slot.sourceWeek,
+        );
+      }
     }
 
     buffer.writeln('END:VCALENDAR');
-    return buffer.toString();
+    return buffer.toString().replaceAll('\n', '\r\n');
   }
 
   static void _generateCourseEvents(
@@ -44,16 +69,24 @@ class IcsGenerator {
     StringBuffer buffer,
     CourseModel course,
     DateTime firstWeekMonday,
-    int weekNumber,
-  ) {
+    int weekNumber, {
+    int? day,
+    int? start,
+    int? end,
+    int? sourceWeek,
+  }) {
     final date = DateCalculator.calculateDate(
       firstWeekMonday: firstWeekMonday,
       weekNumber: weekNumber,
-      dayOfWeek: course.dayOfWeek,
+      dayOfWeek: day ?? course.dayOfWeek,
     );
 
-    final startTime = DateCalculator.getSectionTime(course.startPeriod)['start']!;
-    final endTime = DateCalculator.getSectionTime(course.endPeriod)['end']!;
+    final startTime = DateCalculator.getSectionTime(
+      start ?? course.startPeriod,
+    )['start']!;
+    final endTime = DateCalculator.getSectionTime(
+      end ?? course.endPeriod,
+    )['end']!;
 
     final startDateTime = DateTime(
       date.year,
@@ -72,13 +105,17 @@ class IcsGenerator {
     );
 
     buffer.writeln('BEGIN:VEVENT');
-    buffer.writeln('UID:${_generateUid(course, weekNumber)}');
-    buffer.writeln('DTSTAMP:${_formatDateTime(DateTime.now().toUtc())}');
+    buffer.writeln('UID:${_generateUid(course, sourceWeek ?? weekNumber)}');
+    buffer.writeln('DTSTAMP:${_formatDateTime(DateTime.now().toUtc())}Z');
     buffer.writeln('DTSTART:${_formatDateTime(startDateTime)}');
     buffer.writeln('DTEND:${_formatDateTime(endDateTime)}');
-    buffer.writeln('SUMMARY:${course.name}');
-    buffer.writeln('LOCATION:${course.classroom.isEmpty ? '未知教室' : course.classroom}');
-    buffer.writeln('DESCRIPTION:${_generateDescription(course, weekNumber)}');
+    buffer.writeln('SUMMARY:${_escapeText(course.name)}');
+    buffer.writeln(
+      'LOCATION:${_escapeText(course.classroom.isEmpty ? '未知教室' : course.classroom)}',
+    );
+    buffer.writeln(
+      'DESCRIPTION:${_escapeText(_generateDescription(course, weekNumber))}',
+    );
     buffer.writeln('STATUS:CONFIRMED');
     buffer.writeln('SEQUENCE:0');
     buffer.writeln('BEGIN:VALARM');
@@ -102,7 +139,9 @@ class IcsGenerator {
       dayOfWeek: course.dayOfWeek,
     );
 
-    final startTime = DateCalculator.getSectionTime(course.startPeriod)['start']!;
+    final startTime = DateCalculator.getSectionTime(
+      course.startPeriod,
+    )['start']!;
     final endTime = DateCalculator.getSectionTime(course.endPeriod)['end']!;
 
     final startDateTime = DateTime(
@@ -123,13 +162,17 @@ class IcsGenerator {
 
     buffer.writeln('BEGIN:VEVENT');
     buffer.writeln('UID:${_generateUid(course, firstWeek)}-${weeks.length}');
-    buffer.writeln('DTSTAMP:${_formatDateTime(DateTime.now().toUtc())}');
+    buffer.writeln('DTSTAMP:${_formatDateTime(DateTime.now().toUtc())}Z');
     buffer.writeln('DTSTART:${_formatDateTime(startDateTime)}');
     buffer.writeln('DTEND:${_formatDateTime(endDateTime)}');
     buffer.writeln('RRULE:FREQ=WEEKLY;COUNT=${weeks.length}');
-    buffer.writeln('SUMMARY:${course.name}');
-    buffer.writeln('LOCATION:${course.classroom.isEmpty ? '未知教室' : course.classroom}');
-    buffer.writeln('DESCRIPTION:${_generateDescription(course, weeks.first, weeks.last)}');
+    buffer.writeln('SUMMARY:${_escapeText(course.name)}');
+    buffer.writeln(
+      'LOCATION:${_escapeText(course.classroom.isEmpty ? '未知教室' : course.classroom)}',
+    );
+    buffer.writeln(
+      'DESCRIPTION:${_escapeText(_generateDescription(course, weeks.first, weeks.last))}',
+    );
     buffer.writeln('STATUS:CONFIRMED');
     buffer.writeln('SEQUENCE:0');
     buffer.writeln('BEGIN:VALARM');
@@ -196,6 +239,14 @@ class IcsGenerator {
 
     return buffer.toString().trim();
   }
+
+  static String _escapeText(String value) => value
+      .replaceAll('\\', r'\\')
+      .replaceAll('\r\n', '\n')
+      .replaceAll('\r', '\n')
+      .replaceAll('\n', r'\n')
+      .replaceAll(';', r'\;')
+      .replaceAll(',', r'\,');
 
   static String _padZero(int number) {
     return number.toString().padLeft(2, '0');

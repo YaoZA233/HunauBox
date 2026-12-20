@@ -411,7 +411,7 @@ void main() {
     await tester.tap(find.byTooltip('上移宿舍电费2'));
     await tester.pumpAndSettle();
     expect(find.text('卡片排序'), findsOneWidget);
-    await tester.tap(find.text('保存'));
+    await tester.tap(find.byType(CloseButton));
     await tester.pumpAndSettle();
     await tester.ensureVisible(overviewCard('electricity_1'));
     expect(
@@ -442,7 +442,7 @@ void main() {
     );
   });
 
-  testWidgets('拖动卡片可跨区域置顶，取消排序不更改已保存顺序', (tester) async {
+  testWidgets('拖动和箭头排序立即保存并在关闭后保留', (tester) async {
     await tester.binding.setSurfaceSize(const Size(400, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(overviewApp());
@@ -471,7 +471,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await gesture.up();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('保存'));
+    await tester.tap(find.byType(CloseButton));
     await tester.pumpAndSettle();
     final prefs = await SharedPreferences.getInstance();
     final savedLayout = prefs.getStringList('overview_card_layout')!;
@@ -486,10 +486,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(CloseButton));
     await tester.pumpAndSettle();
-    expect(prefs.getStringList('overview_card_layout'), savedLayout);
+    final updatedLayout = prefs.getStringList('overview_card_layout')!;
+    expect(updatedLayout.first, 'notice|small');
+    expect(updatedLayout[1], 'homework|small');
+    expect(updatedLayout, isNot(savedLayout));
     expect(
-      tester.getTopLeft(overviewCard('homework')).dx,
-      lessThan(tester.getTopLeft(overviewCard('notice')).dx),
+      tester.getTopLeft(overviewCard('notice')).dx,
+      lessThan(tester.getTopLeft(overviewCard('homework')).dx),
     );
   });
 
@@ -675,7 +678,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('上移宿舍电费2'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('保存'));
+      await tester.tap(find.byType(CloseButton));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
@@ -878,7 +881,7 @@ void main() {
     await revealInSheet(tester, find.byTooltip('上移校园卡最近消费'), reorderScrollable);
     await tester.tap(find.byTooltip('上移校园卡最近消费'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('保存'));
+    await tester.tap(find.byType(CloseButton));
     await tester.pumpAndSettle();
     final prefs = await SharedPreferences.getInstance();
     final layout = prefs.getStringList('overview_card_layout')!;

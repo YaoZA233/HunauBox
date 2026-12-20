@@ -43,8 +43,7 @@ class AppRadius {
 
 enum AppCardVariant { outlined, elevated, filled }
 
-/// Compatibility wrapper for existing sections. It deliberately renders as a
-/// flat layout: spacing and dividers establish hierarchy instead of card shells.
+/// Shared rounded surface used to give sections a consistent visual boundary.
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
@@ -69,21 +68,44 @@ class AppCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget content = Padding(
-      padding: margin ?? EdgeInsets.zero,
-      child: Padding(padding: padding, child: child),
+    final colors = Theme.of(context).colorScheme;
+    final radius = borderRadius ?? AppRadius.roundedXl;
+    final backgroundColor =
+        color ??
+        switch (variant) {
+          AppCardVariant.outlined || AppCardVariant.elevated => colors.surface,
+          AppCardVariant.filled => colors.surfaceContainerLow,
+        };
+    final sideColor =
+        borderColor ??
+        switch (variant) {
+          AppCardVariant.outlined => colors.outlineVariant.withValues(
+            alpha: 0.62,
+          ),
+          AppCardVariant.elevated ||
+          AppCardVariant.filled => Colors.transparent,
+        };
+    final shape = RoundedRectangleBorder(
+      borderRadius: radius,
+      side: BorderSide(color: sideColor),
     );
-    if (color != null) {
-      content = ColoredBox(color: color!, child: content);
-    }
-    if (onTap != null) {
-      content = AppPressable(
-        onTap: onTap,
-        borderRadius: BorderRadius.zero,
-        child: content,
-      );
-    }
-    return content;
+
+    return Padding(
+      padding: margin ?? EdgeInsets.zero,
+      child: Material(
+        color: backgroundColor,
+        elevation: variant == AppCardVariant.elevated ? 1.5 : 0,
+        shadowColor: colors.shadow.withValues(alpha: 0.12),
+        surfaceTintColor: Colors.transparent,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: shape,
+          child: Padding(padding: padding, child: child),
+        ),
+      ),
+    );
   }
 }
 
@@ -220,18 +242,30 @@ class AppCellGroup extends StatelessWidget {
               ),
             ),
           ],
-          ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            padding: EdgeInsets.zero,
-            itemCount: cells.length,
-            separatorBuilder: (context, index) => Divider(
-              height: 1,
-              thickness: 0.7,
-              indent: 52,
-              color: colors.outlineVariant.withValues(alpha: 0.55),
+          ClipRRect(
+            borderRadius: AppRadius.roundedXl,
+            child: Container(
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: AppRadius.roundedXl,
+                border: Border.all(
+                  color: colors.outlineVariant.withValues(alpha: 0.62),
+                ),
+              ),
+              child: ListView.separated(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                padding: EdgeInsets.zero,
+                itemCount: cells.length,
+                separatorBuilder: (context, index) => Divider(
+                  height: 1,
+                  thickness: 0.7,
+                  indent: 52,
+                  color: colors.outlineVariant.withValues(alpha: 0.55),
+                ),
+                itemBuilder: (context, index) => cells[index],
+              ),
             ),
-            itemBuilder: (context, index) => cells[index],
           ),
         ],
       ),

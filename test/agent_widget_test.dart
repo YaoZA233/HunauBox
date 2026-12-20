@@ -14,6 +14,7 @@ import 'package:smart_hunan_agri/pages/main_navigator.dart';
 import 'package:smart_hunan_agri/pages/profile_page.dart';
 import 'package:smart_hunan_agri/providers/homework_provider.dart';
 import 'package:smart_hunan_agri/services/agent_service.dart';
+import 'package:smart_hunan_agri/services/agent_memory_store.dart';
 import 'package:smart_hunan_agri/services/agent_conversation_store.dart';
 import 'package:smart_hunan_agri/services/agent_settings_store.dart';
 import 'package:smart_hunan_agri/services/agent_tool_registry.dart';
@@ -48,9 +49,15 @@ Widget app(
   double scale = 1,
   Brightness brightness = Brightness.light,
   AgentConversationStore? conversations,
+  AgentMemoryStore? memories,
 }) => ProviderScope(
   overrides: [
     agentSettingsProvider.overrideWith((_) => store),
+    agentMemoriesProvider.overrideWith(
+      (_) =>
+          memories ??
+          AgentMemoryStore(read: () async => null, write: (_) async {}),
+    ),
     agentConversationsProvider.overrideWith(
       (_) =>
           conversations ??
@@ -297,6 +304,48 @@ void main() {
     expect(find.text('Agent 已关闭'), findsOneWidget);
     expect(find.text('问一个问题'), findsNothing);
     expect(find.text('迟到的回复'), findsNothing);
+  });
+
+  testWidgets('关闭 Agent 时取消正在加载的记忆且不发送请求', (tester) async {
+    final store = await memorySettings(config);
+    final gate = Completer<String?>();
+    final memories = AgentMemoryStore(
+      read: () => gate.future,
+      write: (_) async {},
+    );
+    final adapter = AgentAdapter(
+      (_, _) => jsonResponse(completion({'content': '回复'})),
+    );
+    await tester.pumpWidget(
+      app(
+        store,
+        AgentPage(
+          service: AgentService(dio: Dio()..httpClientAdapter = adapter),
+          tools: AgentToolRegistry([]),
+        ),
+        memories: memories,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '测试消息');
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pump();
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byWidgetPredicate(
+              (widget) => widget is IconButton && widget.tooltip == '发送',
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    await store.setEnabled(false);
+    await tester.pump();
+    gate.complete(null);
+    await tester.pumpAndSettle();
+    expect(adapter.requests, isEmpty);
+    expect(find.text('测试消息'), findsNothing);
   });
 
   testWidgets('写操作确认框取消，不执行写入', (tester) async {

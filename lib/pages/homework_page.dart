@@ -39,13 +39,18 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
       ),
       body: homeworkState.when(
         loading: () => const Center(child: CampusLoadingMark(size: 38)),
-        error: (_, _) => _buildErrorState(),
+        error: (_, _) => homeworkState.valueOrNull == null
+            ? _buildErrorState()
+            : _buildContent(homeworkState.valueOrNull!, refreshFailed: true),
         data: _buildContent,
       ),
     );
   }
 
-  Widget _buildContent(List<HomeworkModel> homework) {
+  Widget _buildContent(
+    List<HomeworkModel> homework, {
+    bool refreshFailed = false,
+  }) {
     final allPending = homework
         .where((item) => item.status == HomeworkStatus.pending)
         .toList();
@@ -76,6 +81,14 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
+          if (refreshFailed)
+            SliverToBoxAdapter(
+              child: MaterialBanner(
+                content: const Text('作业同步失败，正在显示已保存的作业。'),
+                leading: const Icon(Icons.cloud_off_outlined),
+                actions: [TextButton(onPressed: _refresh, child: const Text('重试'))],
+              ),
+            ),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
             sliver: SliverToBoxAdapter(
@@ -334,7 +347,7 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
   Widget _buildErrorState() {
     final colors = Theme.of(context).colorScheme;
     return RefreshIndicator(
-      onRefresh: _refresh,
+      onRefresh: () => ref.read(homeworkProvider.notifier).retryLocalLoad(),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
@@ -349,14 +362,19 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
                     Icon(Icons.cloud_off_rounded, size: 44, color: colors.error),
                     const SizedBox(height: 14),
                     const Text(
-                      '作业暂时无法同步',
+                      '无法读取本地作业',
                       style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '请检查登录状态后下拉重试',
+                      '原文件已保留，请检查本地数据后重试',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 12),
+                    TextButton(
+                      onPressed: () => ref.read(homeworkProvider.notifier).retryLocalLoad(),
+                      child: const Text('重试读取'),
                     ),
                   ],
                 ),

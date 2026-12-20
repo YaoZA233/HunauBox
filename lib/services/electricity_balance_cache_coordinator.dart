@@ -6,22 +6,23 @@
 class ElectricityBalanceCacheCoordinator {
   ElectricityBalanceCacheCoordinator._();
 
-  static final List<Future<void>> _queues = [
-    Future<void>.value(),
-    Future<void>.value(),
-  ];
+  static final List<Future<void>?> _queues = [null, null];
 
   static Future<T> run<T>(int slot, Future<T> Function() operation) {
     if (slot < 0 || slot >= _queues.length) {
       throw RangeError.range(slot, 0, _queues.length - 1, 'slot');
     }
-    final next = _queues[slot]
-        .catchError((Object _) {})
-        .then((_) => operation());
-    _queues[slot] = next.then<void>(
-      (_) {},
-      onError: (Object _, StackTrace _) {},
-    );
+    final previous = _queues[slot];
+    final next = previous == null
+        ? Future<void>.value().then((_) => operation())
+        : previous.then((_) => operation());
+    late final Future<void> completion;
+    completion = next
+        .then<void>((_) {}, onError: (Object _, StackTrace _) {})
+        .whenComplete(() {
+          if (identical(_queues[slot], completion)) _queues[slot] = null;
+        });
+    _queues[slot] = completion;
     return next;
   }
 }

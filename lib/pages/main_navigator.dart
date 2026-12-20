@@ -89,7 +89,7 @@ class MainNavigator extends ConsumerWidget {
               child: ColoredBox(
                 color: hasBackground
                     ? colors.surface.withValues(alpha: 0.72)
-                    : colors.surface,
+                    : colors.surfaceContainerHighest,
                 child: const _SwipeableHomePanel(),
               ),
             ),
