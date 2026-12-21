@@ -530,6 +530,9 @@ class _ConversationAvatar extends ConsumerStatefulWidget {
 
 class _ConversationAvatarState extends ConsumerState<_ConversationAvatar> {
   Future<String?>? _cookieHeader;
+  int _requestRevision = 0;
+  int _retryCount = 0;
+  bool _retryScheduled = false;
 
   @override
   void initState() {
@@ -540,7 +543,25 @@ class _ConversationAvatarState extends ConsumerState<_ConversationAvatar> {
   @override
   void didUpdateWidget(covariant _ConversationAvatar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.avatarUrl != widget.avatarUrl) _loadCookieHeader();
+    if (oldWidget.avatarUrl != widget.avatarUrl) {
+      _retryCount = 0;
+      _requestRevision++;
+      _loadCookieHeader();
+    }
+  }
+
+  void _retryOnce() {
+    if (_retryCount != 0 || _retryScheduled || !mounted) return;
+    _retryScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        _retryScheduled = false;
+        _retryCount = 1;
+        _requestRevision++;
+        _loadCookieHeader();
+      });
+    });
   }
 
   void _loadCookieHeader() {
@@ -575,19 +596,30 @@ class _ConversationAvatarState extends ConsumerState<_ConversationAvatar> {
               child: FutureBuilder<String?>(
                 future: _cookieHeader,
                 builder: (context, snapshot) {
-                  if (snapshot.connectionState != ConnectionState.done ||
-                      snapshot.hasError) {
+                  if (snapshot.hasError) {
+                    _retryOnce();
+                    return Center(child: fallback());
+                  }
+                  if (snapshot.connectionState != ConnectionState.done) {
                     return Center(child: fallback());
                   }
                   return Image.network(
                     widget.avatarUrl,
-                    headers: snapshot.data == null
-                        ? null
-                        : {'Cookie': snapshot.data!},
+                    key: ValueKey('${widget.avatarUrl}-$_requestRevision'),
+                    headers: {
+                      if (snapshot.data != null && snapshot.data!.isNotEmpty)
+                        'Cookie': snapshot.data!,
+                      'Referer': 'https://fe.chaoxing.com/',
+                    },
                     width: widget.radius * 2,
                     height: widget.radius * 2,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => Center(child: fallback()),
+                    loadingBuilder: (context, child, progress) =>
+                        progress == null ? child : Center(child: fallback()),
+                    errorBuilder: (_, _, _) {
+                      _retryOnce();
+                      return Center(child: fallback());
+                    },
                   );
                 },
               ),

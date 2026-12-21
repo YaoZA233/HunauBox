@@ -146,29 +146,35 @@ class ChaoxingMessagesService {
         if (/passport|login/i.test(location.hostname + location.pathname)) return JSON.stringify({error: 'login'});
         const list = document.querySelector('.conversation-list');
         if (!list || list.querySelector('.skeleton-item, [aria-busy="true"]')) return null;
-        const avatarUrl = root => {
+        const avatarCandidates = root => {
           const image = root.querySelector('[class*="avatar"] img, [class*="head"] img, [class*="face"] img, img');
-          let value = image?.currentSrc || image?.getAttribute('data-src') || image?.getAttribute('src') || '';
-          if (!value) {
-            const avatar = root.querySelector('[class*="avatar"], [class*="head"], [class*="face"]');
-            const background = avatar ? getComputedStyle(avatar).backgroundImage : '';
-            if (background.startsWith('url(')) {
-              const inside = background.slice(4, -1).trim();
-              value = inside.startsWith('"') || inside.startsWith("'")
-                ? inside.slice(1, -1)
-                : inside;
+          const avatar = root.querySelector('[class*="avatar"], [class*="head"], [class*="face"]');
+          const background = avatar ? getComputedStyle(avatar).backgroundImage : '';
+          const values = [
+            image?.getAttribute('data-original'),
+            image?.getAttribute('data-lazy-src'),
+            image?.getAttribute('data-actualsrc'),
+            image?.getAttribute('data-src'),
+            image?.getAttribute('data-zoom-image'),
+            image?.getAttribute('src'),
+            image?.currentSrc,
+          ];
+          const match = background.match(/url[(]([^)]+)[)]/);
+          if (match) {
+            let backgroundUrl = match[1].trim();
+            if ((backgroundUrl.startsWith('"') && backgroundUrl.endsWith('"')) ||
+                (backgroundUrl.startsWith(String.fromCharCode(39)) && backgroundUrl.endsWith(String.fromCharCode(39)))) {
+              backgroundUrl = backgroundUrl.slice(1, -1);
             }
+            values.push(backgroundUrl);
           }
-          try {
-            const url = new URL(value, document.baseURI);
-            return (url.protocol === 'https:' || url.protocol === 'http:') ? url.href : '';
-          } catch (_) { return ''; }
+          return values.filter(value => typeof value === 'string' && value.trim() && !/^(data|blob):/i.test(value.trim()));
         };
         const items = Array.from(list.querySelectorAll('.conversation-item')).map((e, index) => ({
           index, name: e.querySelector('.name')?.innerText?.trim() || '',
           preview: e.querySelector('.desc')?.innerText?.trim() || '',
           time: e.querySelector('.time')?.innerText?.trim() || '',
-          avatarUrl: avatarUrl(e)
+          avatarCandidates: avatarCandidates(e), avatarBaseUrl: document.baseURI
         }));
         return JSON.stringify(items);
       })()''');
@@ -223,23 +229,29 @@ class ChaoxingMessagesService {
         const area = document.querySelector('.message-area');
         const selected = document.querySelectorAll('.conversation-list .conversation-item')[${conversation.index}];
         if (!selected?.classList.contains('is-selected') || title !== ${jsonEncode(conversation.name)} || !area || area.querySelector('.load-more-tip')) return null;
-        const avatarUrl = root => {
+        const avatarCandidates = root => {
           const image = root.querySelector('[class*="avatar"] img, [class*="head"] img, [class*="face"] img');
-          let value = image?.currentSrc || image?.getAttribute('data-src') || image?.getAttribute('src') || '';
-          if (!value) {
-            const avatar = root.querySelector('[class*="avatar"], [class*="head"], [class*="face"]');
-            const background = avatar ? getComputedStyle(avatar).backgroundImage : '';
-            if (background.startsWith('url(')) {
-              const inside = background.slice(4, -1).trim();
-              value = inside.startsWith('"') || inside.startsWith("'")
-                ? inside.slice(1, -1)
-                : inside;
+          const avatar = root.querySelector('[class*="avatar"], [class*="head"], [class*="face"]');
+          const background = avatar ? getComputedStyle(avatar).backgroundImage : '';
+          const values = [
+            image?.getAttribute('data-original'),
+            image?.getAttribute('data-lazy-src'),
+            image?.getAttribute('data-actualsrc'),
+            image?.getAttribute('data-src'),
+            image?.getAttribute('data-zoom-image'),
+            image?.getAttribute('src'),
+            image?.currentSrc,
+          ];
+          const match = background.match(/url[(]([^)]+)[)]/);
+          if (match) {
+            let backgroundUrl = match[1].trim();
+            if ((backgroundUrl.startsWith('"') && backgroundUrl.endsWith('"')) ||
+                (backgroundUrl.startsWith(String.fromCharCode(39)) && backgroundUrl.endsWith(String.fromCharCode(39)))) {
+              backgroundUrl = backgroundUrl.slice(1, -1);
             }
+            values.push(backgroundUrl);
           }
-          try {
-            const url = new URL(value, document.baseURI);
-            return (url.protocol === 'https:' || url.protocol === 'http:') ? url.href : '';
-          } catch (_) { return ''; }
+          return values.filter(value => typeof value === 'string' && value.trim() && !/^(data|blob):/i.test(value.trim()));
         };
         const state = area.querySelector('.empty-state');
         if (state) {
@@ -255,7 +267,7 @@ class ChaoxingMessagesService {
           const bubble = el.querySelector('.bubble');
           const attachment = el.querySelector('attachment-item')?.shadowRoot?.querySelector('.attach-item');
           const text = el.querySelector('.bubble-text')?.innerText?.trim() || attachment?.innerText?.trim() || bubble?.innerText?.trim() || '[图片或附件，请在学习通中查看]';
-          result.push({sender: el.querySelector('.sender-name')?.innerText?.trim() || '', text, time, mine: el.classList.contains('is-self'), avatarUrl: avatarUrl(el)});
+          result.push({sender: el.querySelector('.sender-name')?.innerText?.trim() || '', text, time, mine: el.classList.contains('is-self'), avatarCandidates: avatarCandidates(el), avatarBaseUrl: document.baseURI});
         }
         return JSON.stringify(result);
       })()''');
@@ -281,7 +293,10 @@ class ChaoxingMessagesService {
           name: item['name'].toString(),
           preview: item['preview']?.toString() ?? '',
           time: item['time']?.toString() ?? '',
-          avatarUrl: _normalizeAvatarUrl(item['avatarUrl']),
+          avatarUrl: _normalizeAvatarUrl(
+            item['avatarCandidates'] ?? item['avatarUrl'],
+            baseUrl: item['avatarBaseUrl']?.toString(),
+          ),
         ),
   ];
 
@@ -293,26 +308,36 @@ class ChaoxingMessagesService {
           text: item['text'].toString(),
           time: item['time']?.toString() ?? '',
           mine: item['mine'] == true,
-          avatarUrl: _normalizeAvatarUrl(item['avatarUrl']),
+          avatarUrl: _normalizeAvatarUrl(
+            item['avatarCandidates'] ?? item['avatarUrl'],
+            baseUrl: item['avatarBaseUrl']?.toString(),
+          ),
         ),
   ];
 
-  static String _normalizeAvatarUrl(dynamic value) {
-    if (value is! String || value.trim().isEmpty) return '';
-    final uri = Uri.tryParse(value.trim());
-    if (uri == null || !uri.hasAuthority) return '';
-    final host = uri.host.toLowerCase();
-    final allowedHost =
-        host == 'chaoxing.com' ||
-        host.endsWith('.chaoxing.com') ||
-        host == 'cldisk.com' ||
-        host.endsWith('.cldisk.com');
-    if (!allowedHost || (uri.scheme != 'http' && uri.scheme != 'https')) {
-      return '';
+  static String _normalizeAvatarUrl(dynamic value, {String? baseUrl}) {
+    final candidates = value is List ? value : [value];
+    final base = baseUrl == null ? null : Uri.tryParse(baseUrl);
+    for (final candidate in candidates) {
+      if (candidate is! String || candidate.trim().isEmpty) continue;
+      final parsed = Uri.tryParse(candidate.trim());
+      if (parsed == null) continue;
+      final uri = parsed.hasScheme ? parsed : base?.resolveUri(parsed);
+      if (uri == null || !uri.hasAuthority) continue;
+      final host = uri.host.toLowerCase();
+      final allowedHost =
+          host == 'chaoxing.com' ||
+          host.endsWith('.chaoxing.com') ||
+          host == 'cldisk.com' ||
+          host.endsWith('.cldisk.com');
+      if (!allowedHost || (uri.scheme != 'http' && uri.scheme != 'https')) {
+        continue;
+      }
+      return uri.scheme == 'http'
+          ? uri.replace(scheme: 'https').toString()
+          : uri.toString();
     }
-    return uri.scheme == 'http'
-        ? uri.replace(scheme: 'https').toString()
-        : uri.toString();
+    return '';
   }
 
   Future<void> dispose() async {

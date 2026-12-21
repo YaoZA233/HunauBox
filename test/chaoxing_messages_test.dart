@@ -207,6 +207,50 @@ void main() {
     expect(service.closed, false);
     expect(find.text('植物学课程群'), findsOneWidget);
   });
+  test(
+    'avatar candidates skip lazy placeholders and resolve safe CDN URLs',
+    () {
+      final conversations = ChaoxingMessagesService.parseConversations([
+        {
+          'index': 0,
+          'name': '课程群',
+          'avatarBaseUrl': 'https://fe.chaoxing.com/front/webim/index.html',
+          'avatarCandidates': [
+            'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=',
+            'javascript:alert(1)',
+            '//photo.chaoxing.com/user/avatar/123.jpg?size=96',
+          ],
+        },
+        {
+          'index': 1,
+          'name': '外部来源后回退到学习通头像',
+          'avatarBaseUrl': 'https://fe.chaoxing.com/front/webim/index.html',
+          'avatarCandidates': [
+            'https://untrusted.example/avatar.jpg',
+            '/user/avatar/456.jpg',
+          ],
+        },
+      ]);
+      expect(conversations.map((conversation) => conversation.avatarUrl), [
+        'https://photo.chaoxing.com/user/avatar/123.jpg?size=96',
+        'https://fe.chaoxing.com/user/avatar/456.jpg',
+      ]);
+
+      final messages = ChaoxingMessagesService.parseMessages([
+        {
+          'sender': '老师',
+          'text': '通知',
+          'avatarBaseUrl': 'https://fe.chaoxing.com/front/webim/index.html',
+          'avatarCandidates': ['http://photo.chaoxing.com/user/avatar/789.jpg'],
+        },
+      ]);
+      expect(
+        messages.single.avatarUrl,
+        'https://photo.chaoxing.com/user/avatar/789.jpg',
+      );
+    },
+  );
+
   test('validates extracted fields and preserves message order', () {
     final conversations = ChaoxingMessagesService.parseConversations([
       {'index': 0, 'name': '课程群', 'preview': '老师：消息', 'time': '10-30'},
