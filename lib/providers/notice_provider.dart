@@ -170,6 +170,29 @@ class NoticeNotifier extends StateNotifier<NoticeState> {
     }
   }
 
+  /// Marks every notice currently loaded in the list as read.
+  ///
+  /// Read state is kept in the same per-account override store as the single
+  /// notice action, so it survives refreshes even when the campus API returns
+  /// the original unread flags again.
+  Future<int> markAllAsRead() async {
+    final unread = state.messages
+        .where((message) => !message.isRead || message.hasRedDot)
+        .toList();
+    if (unread.isEmpty) return 0;
+
+    final ids = unread
+        .expand((message) => [message.idCode, message.uuid])
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    _readOverrides.addAll(ids);
+    state = state.copyWith(
+      messages: state.messages.map(_markMessageRead).toList(),
+    );
+    await _persistReadOverrides();
+    return unread.length;
+  }
+
   Future<void> markAsRead(String idCode) async {
     final matched = state.messages.where(
       (m) => m.idCode == idCode || m.uuid == idCode,
@@ -193,9 +216,10 @@ class NoticeNotifier extends StateNotifier<NoticeState> {
   }
 
   Future<bool> toggleSaved(MessageModel message) async {
-    final ids = [message.idCode, message.uuid]
-        .where((id) => id.isNotEmpty)
-        .toSet();
+    final ids = [
+      message.idCode,
+      message.uuid,
+    ].where((id) => id.isNotEmpty).toSet();
     if (ids.isEmpty) return false;
     final previous = Set<String>.from(state.savedNoticeIds);
     final updated = Set<String>.from(state.savedNoticeIds);

@@ -188,22 +188,13 @@ class WeeklyCalendarViewState extends State<WeeklyCalendarView> {
           ),
           LayoutBuilder(
             builder: (context, constraints) {
-              final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
-              final gutter = math.min(
-                44.0 * scale.clamp(1, 1.4),
-                constraints.maxWidth * .18,
-              );
-              final gridWidth = math.max(
-                constraints.maxWidth,
-                gutter + 7 * 112.0 * scale.clamp(1, 1.35),
-              );
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SizedBox(
-                  width: gridWidth,
-                  child: _grid(gridWidth, days, today, slots),
-                ),
-              );
+              // Seven readable course columns do not fit on a phone. Use a
+              // full-width agenda there so every course name and classroom
+              // remains visible without horizontal scrolling.
+              if (constraints.maxWidth < 680) {
+                return _weekAgenda(days, today, slots);
+              }
+              return _grid(constraints.maxWidth, days, today, slots);
             },
           ),
         ],
@@ -216,6 +207,335 @@ class WeeklyCalendarViewState extends State<WeeklyCalendarView> {
             fadeExtent: 20,
             child: scroll,
           );
+  }
+
+  Widget _weekAgenda(
+    List<DateTime> days,
+    int today,
+    List<TimetableSlot> slots,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLow.withValues(alpha: .54),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Row(
+              children: [
+                for (final (index, day) in days.indexed)
+                  Expanded(child: _dayHeading(day, index == today)),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        for (final (index, day) in days.indexed) ...[
+          _agendaDaySection(
+            day,
+            index == today,
+            slots.where((slot) => slot.day == index + 1).toList(),
+          ),
+          if (index < days.length - 1) const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
+
+  Widget _agendaDaySection(
+    DateTime day,
+    bool today,
+    List<TimetableSlot> daySlots,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    final grouped = _groupOverlaps(daySlots);
+    final courseCount = daySlots.length;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow.withValues(alpha: .48),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: today
+              ? colors.primary.withValues(alpha: .34)
+              : colors.outlineVariant.withValues(alpha: .18),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 13, 14, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _agendaDayHeader(day, today, courseCount),
+            const SizedBox(height: 11),
+            if (grouped.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text(
+                  '今天没有安排课程',
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 13,
+                  ),
+                ),
+              )
+            else
+              for (final (index, group) in grouped.indexed) ...[
+                if (index > 0) const SizedBox(height: 8),
+                if (group.length > 1) ...[
+                  _overlapLabel(group, day),
+                  const SizedBox(height: 6),
+                ],
+                for (final (slotIndex, slot) in group.indexed) ...[
+                  if (slotIndex > 0) const SizedBox(height: 6),
+                  _agendaCourseCard(slot, day),
+                ],
+              ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _agendaDayHeader(DateTime day, bool today, int courseCount) {
+    final colors = Theme.of(context).colorScheme;
+    const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
+    final label = '周${weekdays[day.weekday - 1]}';
+    return Semantics(
+      label:
+          '${day.month}月${day.day}日，$label${today ? '，今天' : ''}，$courseCount门课',
+      child: InkWell(
+        onTap: widget.onDaySelected == null
+            ? null
+            : () => widget.onDaySelected!(day),
+        borderRadius: BorderRadius.circular(12),
+        child: Row(
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              width: 4,
+              height: 32,
+              decoration: BoxDecoration(
+                color: today ? colors.primary : colors.outlineVariant,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: today ? colors.primary : colors.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${DateFormat('M月d日').format(day)} · $courseCount 门课',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (today)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  child: Text(
+                    '今天',
+                    style: TextStyle(
+                      color: colors.onPrimaryContainer,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _overlapLabel(List<TimetableSlot> group, DateTime day) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      label: '${group.length} 门课时间重叠，点击查看详情',
+      child: Material(
+        color: colors.tertiaryContainer.withValues(alpha: .46),
+        borderRadius: BorderRadius.circular(10),
+        child: AppPressable(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => _showDetails(group, day),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.layers_outlined,
+                  size: 16,
+                  color: colors.onTertiaryContainer,
+                ),
+                const SizedBox(width: 7),
+                Text(
+                  '${group.length} 门课',
+                  style: TextStyle(
+                    color: colors.onTertiaryContainer,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    '时间重叠 · 点击查看合并详情',
+                    softWrap: true,
+                    style: TextStyle(
+                      color: colors.onTertiaryContainer.withValues(alpha: .82),
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _agendaCourseCard(TimetableSlot slot, DateTime date) {
+    final colors = Theme.of(context).colorScheme;
+    final accent = Color.lerp(
+      CourseColorUtils.getColorForCourse(slot.course.name),
+      colors.primary,
+      .28,
+    )!;
+    final classroom = slot.course.classroom.trim();
+    final classroomLabel = classroom.isEmpty ? '教室待定' : classroom;
+    const radius = BorderRadius.all(Radius.circular(16));
+    return Semantics(
+      label:
+          '${slot.course.name}，${date.month}月${date.day}日，${_slotTime(slot)}，$classroomLabel',
+      child: Material(
+        color: colors.surfaceContainerHighest.withValues(alpha: .72),
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: AppPressable(
+          borderRadius: radius,
+          onTap: () => _showDetails([slot], date),
+          onLongPress: widget.onCourseLongPress == null
+              ? null
+              : () => widget.onCourseLongPress!(slot.course, slot.sourceWeek),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: .16),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 7,
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          '第${slot.start == slot.end ? slot.start : '${slot.start}-${slot.end}'}节',
+                          style: TextStyle(
+                            color: accent,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _clock(
+                            DateCalculator.getSectionTime(slot.start)['start']!,
+                          ),
+                          style: TextStyle(
+                            color: colors.onSurfaceVariant,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        slot.course.name,
+                        softWrap: true,
+                        style: TextStyle(
+                          color: colors.onSurface,
+                          fontSize: 16,
+                          height: 1.28,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 7),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.location_on_outlined,
+                            size: 16,
+                            color: colors.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              classroomLabel,
+                              softWrap: true,
+                              style: TextStyle(
+                                color: colors.onSurfaceVariant,
+                                fontSize: 13,
+                                height: 1.3,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 19,
+                  color: colors.onSurfaceVariant.withValues(alpha: .7),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _grid(
