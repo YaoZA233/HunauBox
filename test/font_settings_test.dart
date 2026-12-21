@@ -230,7 +230,11 @@ void main() {
   testWidgets('设置页面提供字体导入入口', (tester) async {
     await tester.pumpWidget(settingsApp());
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('应用字体'), 300);
+    await tester.scrollUntilVisible(
+      find.text('应用字体'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('导入字体'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

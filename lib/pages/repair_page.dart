@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/campus_api_provider.dart';
 import '../widgets/campus_loading_mark.dart';
+import '../widgets/campus_records_ui.dart';
+import '../widgets/top_fade_scroll_view.dart';
 import 'repair_form_page.dart';
 export 'repair_form_page.dart';
 
@@ -21,85 +23,131 @@ class _RepairPageState extends ConsumerState<RepairPage> {
   late Future<List<RepairOrder>> future;
   int selectedTab = 0;
 
-  Future<List<RepairOrder>> _fetchTab(int tab) => service.fetchOrders(
-    ongoing: tab == 0,
-    isDraft: tab == 2,
-  );
+  Future<List<RepairOrder>> _fetchTab(int tab) =>
+      service.fetchOrders(ongoing: tab == 0, isDraft: tab == 2);
   @override
   void initState() {
     super.initState();
     future = _fetchTab(0);
   }
 
+  Future<void> _refresh() async {
+    final request = _fetchTab(selectedTab);
+    setState(() => future = request);
+    try {
+      await request;
+    } catch (_) {
+      /* FutureBuilder shows the failure. */
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
+        forceMaterialTransparency: true,
         title: const Text('报修平台'),
         actions: [
           IconButton(
-            onPressed: () =>
-                setState(() => future = _fetchTab(selectedTab)),
+            tooltip: '刷新',
+            onPressed: _refresh,
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _newRepair,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('新建报修'),
-      ),
       body: FutureBuilder<List<RepairOrder>>(
         future: future,
-        builder: (context, s) {
-          if (s.connectionState == ConnectionState.waiting) {
-            return const Center(child: CampusLoadingMark(size: 36));
-          }
-          if (s.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('${s.error}', textAlign: TextAlign.center),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: () => setState(
-                        () => future = _fetchTab(selectedTab),
-                      ),
-                      child: const Text('重新加载'),
-                    ),
-                  ],
+        builder: (context, snapshot) {
+          final list = snapshot.data ?? const <RepairOrder>[];
+          return RefreshIndicator(
+            edgeOffset: topInset,
+            onRefresh: _refresh,
+            child: TopFadeScrollView(
+              topInset: topInset,
+              fadeExtent: 20,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  topInset + 22,
+                  20,
+                  24 + bottom,
                 ),
-              ),
-            );
-          }
-          final list = s.data ?? <RepairOrder>[];
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 100),
-            children: [
-              _header(c),
-              const SizedBox(height: 18),
-              SegmentedButton<int>(
-                segments: const [
-                  ButtonSegment(value: 0, label: Text('处理中')),
-                  ButtonSegment(value: 1, label: Text('已完成')),
-                  ButtonSegment(value: 2, label: Text('草稿')),
+                children: [
+                  CampusRecordsHeading(
+                    title: '我的工单',
+                    action: FilledButton.tonal(
+                      onPressed: _newRepair,
+                      child: const Text('新建报修'),
+                    ),
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      for (final (tab, label) in ['处理中', '已完成', '草稿'].indexed)
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            backgroundColor: tab == selectedTab
+                                ? colors.secondaryContainer.withValues(
+                                    alpha: .72,
+                                  )
+                                : null,
+                            foregroundColor: tab == selectedTab
+                                ? colors.onSecondaryContainer
+                                : colors.onSurfaceVariant,
+                          ),
+                          onPressed: () {
+                            if (selectedTab == tab) return;
+                            setState(() {
+                              selectedTab = tab;
+                              future = _fetchTab(tab);
+                            });
+                          },
+                          child: Semantics(
+                            selected: tab == selectedTab,
+                            child: Text(label),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (snapshot.connectionState == ConnectionState.waiting)
+                    const Padding(
+                      padding: EdgeInsets.all(28),
+                      child: Center(child: CampusLoadingMark(size: 28)),
+                    )
+                  else if (snapshot.hasError)
+                    CampusRecordsEmpty(
+                      title: '未能加载工单',
+                      description: '${snapshot.error}',
+                      action: TextButton(
+                        onPressed: _refresh,
+                        child: const Text('重新加载'),
+                      ),
+                    )
+                  else if (list.isEmpty)
+                    CampusRecordsEmpty(
+                      title: switch (selectedTab) {
+                        0 => '暂无进行中的工单',
+                        1 => '暂无已完成工单',
+                        _ => '暂无保存的草稿',
+                      },
+                      description: switch (selectedTab) {
+                        0 => '提交报修后，处理进度会显示在这里。',
+                        1 => '处理完成的工单会显示在这里。',
+                        _ => '填写表单时保存的草稿可以在此继续编辑。',
+                      },
+                    )
+                  else
+                    for (final item in list) _record(item),
                 ],
-                selected: {selectedTab},
-                onSelectionChanged: (value) => setState(() {
-                  selectedTab = value.first;
-                  future = _fetchTab(selectedTab);
-                }),
               ),
-              const SizedBox(height: 16),
-              if (list.isEmpty)
-                _empty(c)
-              else
-                ...list.map((e) => _card(c, e)),
-            ],
+            ),
           );
         },
       ),
@@ -149,24 +197,22 @@ class _RepairPageState extends ConsumerState<RepairPage> {
           children: [
             Text('选择报修类型', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 10),
-            ...RepairCatalogs.catalogs.map(
-              (item) {
-                final color = _catalogColor(item.id);
-                final icon = _catalogIcon(item.id);
-                return Card(
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: color.withValues(alpha: .14),
-                      child: Icon(icon, color: color),
-                    ),
-                    title: Text(item.title),
-                    subtitle: Text(item.subtitle),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => Navigator.pop(context, item),
+            ...RepairCatalogs.catalogs.map((item) {
+              final color = _catalogColor(item.id);
+              final icon = _catalogIcon(item.id);
+              return Card(
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: color.withValues(alpha: .14),
+                    child: Icon(icon, color: color),
                   ),
-                );
-              },
-            ),
+                  title: Text(item.title),
+                  subtitle: Text(item.subtitle),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.pop(context, item),
+                ),
+              );
+            }),
           ],
         ),
       ),
@@ -203,113 +249,50 @@ class _RepairPageState extends ConsumerState<RepairPage> {
     _ => Icons.build_rounded,
   };
 
-  Widget _header(ColorScheme c) => Container(
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      gradient: LinearGradient(colors: [c.secondary, c.primary]),
-      borderRadius: BorderRadius.circular(24),
+  Widget _record(RepairOrder e) => CampusRecordRow(
+    title: e.title.isEmpty ? '未命名工单' : e.title,
+    metadata: [e.catalog, e.description],
+    status: CampusRecordStatus(
+      selectedTab == 2
+          ? '草稿'
+          : (e.status.isEmpty ? (selectedTab == 1 ? '已完成' : '处理中') : e.status),
+      emphasized: selectedTab == 0,
     ),
-    child: const Row(
-      children: [
-        Icon(Icons.build_circle_rounded, color: Colors.white, size: 32),
-        SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '校园问题，一键报修',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              SizedBox(height: 5),
-              Text('进度全程可查，服务更及时', style: TextStyle(color: Colors.white70)),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-  Widget _card(ColorScheme c, RepairOrder e) => Card(
-    margin: const EdgeInsets.only(bottom: 10),
-    child: ListTile(
-      contentPadding: const EdgeInsets.all(14),
-      leading: CircleAvatar(
-        backgroundColor: c.primaryContainer,
-        child: Icon(Icons.handyman_outlined, color: c.onPrimaryContainer),
-      ),
-      title: Text(e.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        '${e.catalog.isEmpty ? '校园服务' : e.catalog}\n${e.description}',
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: Text(
-        selectedTab == 2 ? '草稿' : (e.status.isEmpty ? '处理中' : e.status),
-        style: TextStyle(
-          color: selectedTab == 2 ? c.tertiary : c.primary,
-          fontSize: 12,
-        ),
-      ),
-      onTap: () async {
-        if (selectedTab == 2) {
-          final catalog = _resolveDraftCatalog(e);
-          if (catalog == null) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('无法识别草稿类型，暂不能安全打开编辑表单'),
-              ),
-            );
-            return;
-          }
-          final result = await Navigator.push<String>(
+    onTap: () async {
+      if (selectedTab == 2) {
+        final catalog = _resolveDraftCatalog(e);
+        if (catalog == null) {
+          ScaffoldMessenger.of(
             context,
-            MaterialPageRoute(
-              builder: (_) => RepairFormPage(
-                service: service,
-                catalog: catalog,
-                draftOrder: e,
-              ),
-            ),
-          );
-          if (mounted) {
-            setState(() {
-              if (result == 'submitted') selectedTab = 0;
-              future = _fetchTab(selectedTab);
-            });
-          }
-        } else {
-          await Navigator.push<bool>(
-            context,
-            MaterialPageRoute(
-              builder: (_) => RepairDetailPage(order: e, service: service),
-            ),
-          );
-          if (mounted) setState(() => future = _fetchTab(selectedTab));
+          ).showSnackBar(const SnackBar(content: Text('无法识别草稿类型，暂不能安全打开编辑表单')));
+          return;
         }
-      },
-    ),
-  );
-  Widget _empty(ColorScheme c) => Padding(
-    padding: const EdgeInsets.only(top: 50),
-    child: Column(
-      children: [
-        Icon(Icons.checklist_rounded, size: 52, color: c.outline),
-        const SizedBox(height: 12),
-        Text(switch (selectedTab) {
-          0 => '暂无进行中的工单',
-          1 => '暂无已完成工单',
-          _ => '暂无保存的草稿',
-        }),
-        Text(
-          selectedTab == 2 ? '填写报修表单后可保存草稿' : '在功能页选择报修类型即可提交',
-          style: TextStyle(color: c.onSurfaceVariant),
-        ),
-      ],
-    ),
+        final result = await Navigator.push<String>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => RepairFormPage(
+              service: service,
+              catalog: catalog,
+              draftOrder: e,
+            ),
+          ),
+        );
+        if (mounted) {
+          setState(() {
+            if (result == 'submitted') selectedTab = 0;
+            future = _fetchTab(selectedTab);
+          });
+        }
+      } else {
+        await Navigator.push<bool>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => RepairDetailPage(order: e, service: service),
+          ),
+        );
+        if (mounted) setState(() => future = _fetchTab(selectedTab));
+      }
+    },
   );
 }
 
@@ -367,21 +350,21 @@ class _RepairDetailPageState extends State<RepairDetailPage> {
       final success = await widget.service.cancelOrder(order);
       if (!mounted) return;
       if (success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('工单已取消')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('工单已取消')));
         Navigator.of(context).pop(true);
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('取消未成功，请刷新工单状态确认')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('取消未成功，请刷新工单状态确认')));
         _refresh();
       }
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('取消失败：$error')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('取消失败：$error')));
       _refresh();
     } finally {
       if (mounted) setState(() => _cancelling = false);
@@ -394,7 +377,9 @@ class _RepairDetailPageState extends State<RepairDetailPage> {
     final markers = RegExp(r'(\*\*(.+?)\*\*|<<(.+?)>>)');
     text = text.replaceAllMapped(markers, (match) {
       final inner = (match.group(2) ?? match.group(3) ?? '').trim();
-      if (inner.contains('method=') || inner.contains('://') || inner.startsWith('rpc?')) {
+      if (inner.contains('method=') ||
+          inner.contains('://') ||
+          inner.startsWith('rpc?')) {
         return '';
       }
       return inner;
@@ -405,8 +390,14 @@ class _RepairDetailPageState extends State<RepairDetailPage> {
   bool _isPreviewableImage(RepairAttachment file) {
     final name = file.fileName.toLowerCase();
     return file.thumbnailUrl != null ||
-        const ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp']
-            .any(name.endsWith);
+        const [
+          '.png',
+          '.jpg',
+          '.jpeg',
+          '.webp',
+          '.gif',
+          '.bmp',
+        ].any(name.endsWith);
   }
 
   Future<void> _previewAttachment(RepairAttachment file) async {
@@ -439,7 +430,8 @@ class _RepairDetailPageState extends State<RepairDetailPage> {
                       ),
                     ),
                   )
-                else if (snapshot.hasError || snapshot.connectionState == ConnectionState.done)
+                else if (snapshot.hasError ||
+                    snapshot.connectionState == ConnectionState.done)
                   const Padding(
                     padding: EdgeInsets.all(24),
                     child: Text(
@@ -455,7 +447,11 @@ class _RepairDetailPageState extends State<RepairDetailPage> {
                   right: 0,
                   child: IconButton(
                     tooltip: '关闭预览',
-                    icon: const Icon(Icons.close, color: Colors.white, size: 28),
+                    icon: const Icon(
+                      Icons.close,
+                      color: Colors.white,
+                      size: 28,
+                    ),
                     onPressed: () => Navigator.pop(dialogContext),
                   ),
                 ),
@@ -479,7 +475,9 @@ class _RepairDetailPageState extends State<RepairDetailPage> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
+        forceMaterialTransparency: true,
         title: const Text('工单详情'),
         actions: [
           IconButton(
@@ -518,104 +516,118 @@ class _RepairDetailPageState extends State<RepairDetailPage> {
             );
           }
           final order = snapshot.data!;
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-            children: [
-              Text(
-                order.title.isEmpty ? '报修工单' : order.title,
-                style: Theme.of(context).textTheme.headlineSmall,
+          return TopFadeScrollView(
+            topInset: MediaQuery.paddingOf(context).top + kToolbarHeight,
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                MediaQuery.paddingOf(context).top + kToolbarHeight + 16,
+                20,
+                32,
               ),
-              const SizedBox(height: 16),
-              _item(colors, '工单编号', order.code),
-              _item(colors, '当前状态', order.status),
-              _item(colors, '当前环节', order.currentNode),
-              _item(colors, '服务类型', order.catalog),
-              _item(colors, '问题描述', order.description),
-              _item(colors, '补充说明 / 地点', order.supplement),
-              _item(colors, '处理部门', order.handlerDepartment.isNotEmpty
-                  ? order.handlerDepartment
-                  : order.department),
-              _item(colors, '处理人', order.handler),
-              _item(colors, '联系电话', order.phone),
-              if (order.handleResult.isNotEmpty)
-                _item(colors, '处理结果', order.handleResult),
-              if (order.userResponse.isNotEmpty)
-                _item(colors, '用户反馈', order.userResponse),
-              if (order.attachments.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text('附件', style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 6),
-                ...order.attachments.map((file) {
-                  final canPreview = _isPreviewableImage(file);
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      canPreview
-                          ? Icons.image_outlined
-                          : Icons.attach_file_rounded,
-                    ),
-                    title: Text(file.fileName),
-                    trailing: canPreview
-                        ? const Icon(Icons.zoom_in_rounded)
-                        : null,
-                    onTap: canPreview ? () => _previewAttachment(file) : null,
-                  );
-                }),
-              ],
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  const Icon(Icons.timeline_rounded, size: 20),
-                  const SizedBox(width: 8),
-                  Text('处理进度', style: Theme.of(context).textTheme.titleMedium),
-                ],
-              ),
-              const SizedBox(height: 8),
-              if (order.logs.isEmpty)
+              children: [
                 Text(
-                  '服务端暂未提供流转记录',
-                  style: TextStyle(color: colors.onSurfaceVariant),
-                )
-              else
-                ...List.generate(order.logs.length, (index) {
-                  final log = order.logs[index];
-                  final metadata = [
-                    if (log.userName.isNotEmpty) log.userName,
-                    if (_formatTime(log.time).isNotEmpty) _formatTime(log.time),
-                  ].join(' · ');
-                  final description = _formatLogDescription(log.description);
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      index == 0
-                          ? Icons.radio_button_checked
-                          : Icons.radio_button_unchecked,
-                      color: index == 0 ? colors.primary : colors.outline,
-                    ),
-                    title: Text(
-                      description.isEmpty ? '状态更新' : description,
-                    ),
-                    subtitle: metadata.isEmpty ? null : Text(metadata),
-                  );
-                }),
-              if (order.canCancel) ...[
-                const SizedBox(height: 20),
-                FilledButton.icon(
-                  onPressed: _cancelling ? null : () => _cancelOrder(order),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: colors.error,
-                    foregroundColor: colors.onError,
-                  ),
-                  icon: _cancelling
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.cancel_outlined),
-                  label: const Text('取消报修'),
+                  order.title.isEmpty ? '报修工单' : order.title,
+                  style: Theme.of(context).textTheme.headlineSmall,
                 ),
+                const SizedBox(height: 16),
+                _item(colors, '工单编号', order.code),
+                _item(colors, '当前状态', order.status),
+                _item(colors, '当前环节', order.currentNode),
+                _item(colors, '服务类型', order.catalog),
+                _item(colors, '问题描述', order.description),
+                _item(colors, '补充说明 / 地点', order.supplement),
+                _item(
+                  colors,
+                  '处理部门',
+                  order.handlerDepartment.isNotEmpty
+                      ? order.handlerDepartment
+                      : order.department,
+                ),
+                _item(colors, '处理人', order.handler),
+                _item(colors, '联系电话', order.phone),
+                if (order.handleResult.isNotEmpty)
+                  _item(colors, '处理结果', order.handleResult),
+                if (order.userResponse.isNotEmpty)
+                  _item(colors, '用户反馈', order.userResponse),
+                if (order.attachments.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text('附件', style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 6),
+                  ...order.attachments.map((file) {
+                    final canPreview = _isPreviewableImage(file);
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        canPreview
+                            ? Icons.image_outlined
+                            : Icons.attach_file_rounded,
+                      ),
+                      title: Text(file.fileName),
+                      trailing: canPreview
+                          ? const Icon(Icons.zoom_in_rounded)
+                          : null,
+                      onTap: canPreview ? () => _previewAttachment(file) : null,
+                    );
+                  }),
+                ],
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    const Icon(Icons.timeline_rounded, size: 20),
+                    const SizedBox(width: 8),
+                    Text(
+                      '处理进度',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (order.logs.isEmpty)
+                  Text(
+                    '服务端暂未提供流转记录',
+                    style: TextStyle(color: colors.onSurfaceVariant),
+                  )
+                else
+                  ...List.generate(order.logs.length, (index) {
+                    final log = order.logs[index];
+                    final metadata = [
+                      if (log.userName.isNotEmpty) log.userName,
+                      if (_formatTime(log.time).isNotEmpty)
+                        _formatTime(log.time),
+                    ].join(' · ');
+                    final description = _formatLogDescription(log.description);
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        index == 0
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked,
+                        color: index == 0 ? colors.primary : colors.outline,
+                      ),
+                      title: Text(description.isEmpty ? '状态更新' : description),
+                      subtitle: metadata.isEmpty ? null : Text(metadata),
+                    );
+                  }),
+                if (order.canCancel) ...[
+                  const SizedBox(height: 20),
+                  FilledButton.icon(
+                    onPressed: _cancelling ? null : () => _cancelOrder(order),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: colors.error,
+                      foregroundColor: colors.onError,
+                    ),
+                    icon: _cancelling
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.cancel_outlined),
+                    label: const Text('取消报修'),
+                  ),
+                ],
               ],
-            ],
+            ),
           );
         },
       ),
@@ -634,7 +646,10 @@ class _RepairDetailPageState extends State<RepairDetailPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
+          Text(
+            title,
+            style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12),
+          ),
           const SizedBox(height: 6),
           Text(value, style: const TextStyle(fontSize: 15, height: 1.4)),
         ],

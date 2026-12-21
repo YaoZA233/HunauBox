@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/campus_api_provider.dart';
+import '../widgets/top_fade_scroll_view.dart';
 import '../widgets/app_ui_kit.dart';
 import '../widgets/campus_loading_mark.dart';
 
@@ -163,7 +164,9 @@ class _ClassroomBorrowRecordsPageState
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text('教室借用记录'),
         actions: [
@@ -175,45 +178,51 @@ class _ClassroomBorrowRecordsPageState
         ],
       ),
       body: _loading && _records.isEmpty
-          ? const Center(child: CampusLoadingMark(size: 38))
-          : RefreshIndicator(
-              onRefresh: _loadRecords,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-                children: [
-                  if (_loading) const LinearProgressIndicator(),
-                  AppCard(
-                    variant: AppCardVariant.filled,
-                    child: const Text('查看借用申请进度。待审核的申请可以在这里确认后撤回。'),
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
+          ? Padding(
+              padding: EdgeInsets.only(top: topInset),
+              child: const Center(child: CampusLoadingMark(size: 38)),
+            )
+          : TopFadeScrollView(
+              topInset: topInset,
+              child: RefreshIndicator(
+                onRefresh: _loadRecords,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(16, topInset + 14, 16, 28),
+                  children: [
+                    if (_loading) const LinearProgressIndicator(),
                     AppCard(
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              _error!,
-                              style: TextStyle(color: colors.error),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: _loading ? null : _loadRecords,
-                            child: const Text('重试'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  if (!_loading && _records.isEmpty && _error == null)
-                    const AppCard(
                       variant: AppCardVariant.filled,
-                      child: Text('暂时没有教室借用记录'),
+                      child: const Text('查看借用申请进度。待审核的申请可以在这里确认后撤回。'),
                     ),
-                  ..._records.map((record) => _recordCard(record, colors)),
-                ],
+                    if (_error != null) ...[
+                      const SizedBox(height: 12),
+                      AppCard(
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _error!,
+                                style: TextStyle(color: colors.error),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _loading ? null : _loadRecords,
+                              child: const Text('重试'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    if (!_loading && _records.isEmpty && _error == null)
+                      const AppCard(
+                        variant: AppCardVariant.filled,
+                        child: Text('暂时没有教室借用记录'),
+                      ),
+                    ..._records.map((record) => _recordCard(record, colors)),
+                  ],
+                ),
               ),
             ),
     );

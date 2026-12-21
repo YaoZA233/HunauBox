@@ -67,9 +67,14 @@ class _TimetablePageState extends State<TimetablePage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final hasTimetable = _courses.isNotEmpty && _firstWeekMonday != null;
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
+    final extendUnderBar = _errorMessage == null;
+    final viewportInset = extendUnderBar ? topInset : 0.0;
 
     return Scaffold(
+      extendBodyBehindAppBar: extendUnderBar,
       appBar: AppBar(
+        forceMaterialTransparency: true,
         title: const Text('我的课表'),
         actions: [
           if (hasTimetable)
@@ -150,12 +155,20 @@ class _TimetablePageState extends State<TimetablePage> {
             ),
           Expanded(
             child: _courses.isEmpty || _firstWeekMonday == null
-                ? EmptyTimetableState(onDownload: _openDownload)
+                ? EmptyTimetableState(
+                    onDownload: _openDownload,
+                    topInset: viewportInset,
+                  )
                 : AppMotionIndexedStack(
                     index: _dailyView ? 1 : 0,
                     children: [
                       WeeklyCalendarView(
                         key: _weeklyKey,
+                        topInset: viewportInset,
+                        onDaySelected: (date) {
+                          _dailyKey.currentState?.showDate(date);
+                          setState(() => _dailyView = true);
+                        },
                         courses: _courses,
                         firstWeekMonday: _firstWeekMonday!,
                         adjustments: _adjustments,
@@ -163,6 +176,7 @@ class _TimetablePageState extends State<TimetablePage> {
                       ),
                       DailyCalendarView(
                         key: _dailyKey,
+                        topInset: viewportInset,
                         courses: _courses,
                         firstWeekMonday: _firstWeekMonday!,
                         adjustments: _adjustments,
@@ -334,9 +348,9 @@ class _TimetablePageState extends State<TimetablePage> {
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('创建课表备份失败：$error')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('创建课表备份失败：$error')));
     }
   }
 
@@ -349,7 +363,8 @@ class _TimetablePageState extends State<TimetablePage> {
       );
       if (result == null || result.files.isEmpty || !mounted) return;
       final picked = result.files.single;
-      final bytes = picked.bytes ??
+      final bytes =
+          picked.bytes ??
           (picked.path == null ? null : await File(picked.path!).readAsBytes());
       if (bytes == null) throw const FormatException('无法读取所选文件');
       if (bytes.length > TimetableBackupService.maxBackupBytes) {
@@ -400,15 +415,15 @@ class _TimetablePageState extends State<TimetablePage> {
       if (!mounted) return;
       await _loadLocalTimetable();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('课表备份已恢复')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('课表备份已恢复')));
     } catch (error) {
       if (!mounted) return;
       setState(() => _isLoading = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('恢复课表失败：$error')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('恢复课表失败：$error')));
     }
   }
 

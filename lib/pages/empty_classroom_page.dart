@@ -2,6 +2,7 @@ import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../widgets/top_fade_scroll_view.dart';
 import '../providers/campus_api_provider.dart';
 import '../widgets/campus_loading_mark.dart';
 
@@ -162,7 +163,9 @@ class _EmptyClassroomPageState extends ConsumerState<EmptyClassroomPage> {
 
   @override
   Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text('空教室查询'),
@@ -175,23 +178,29 @@ class _EmptyClassroomPageState extends ConsumerState<EmptyClassroomPage> {
         ],
       ),
       body: _loadingOptions
-          ? const Center(child: CampusLoadingMark(size: 38))
-          : RefreshIndicator(
-              onRefresh: _loadOptions,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
-                children: [
-                  _buildIntroCard(),
-                  const SizedBox(height: 18),
-                  _buildSearchPanel(),
-                  if (_errorMessage != null) ...[
+          ? Padding(
+              padding: EdgeInsets.only(top: topInset),
+              child: const Center(child: CampusLoadingMark(size: 38)),
+            )
+          : TopFadeScrollView(
+              topInset: topInset,
+              child: RefreshIndicator(
+                onRefresh: _loadOptions,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(20, topInset + 18, 20, 32),
+                  children: [
+                    _buildIntroCard(),
+                    const SizedBox(height: 18),
+                    _buildSearchPanel(),
+                    if (_errorMessage != null) ...[
+                      const SizedBox(height: 16),
+                      _buildErrorBanner(_errorMessage!),
+                    ],
                     const SizedBox(height: 16),
-                    _buildErrorBanner(_errorMessage!),
+                    _buildResultSection(),
                   ],
-                  const SizedBox(height: 16),
-                  _buildResultSection(),
-                ],
+                ),
               ),
             ),
     );

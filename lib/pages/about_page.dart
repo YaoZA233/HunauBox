@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/top_fade_scroll_view.dart';
 import '../models/app_version.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -340,97 +341,102 @@ class _AboutPageState extends State<AboutPage> {
     final theme = Theme.of(context);
     final colors = Theme.of(context).colorScheme;
 
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(title: const Text('关于应用')),
       body: SafeArea(
         top: false,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 600),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 40),
-              children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(18),
-                    child: Image.asset(
-                      'assets/icon.png',
-                      width: 72,
-                      height: 72,
-                      fit: BoxFit.cover,
-                      excludeFromSemantics: true,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  'HunauBox',
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '湖南农业大学校园生活服务',
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 32),
-                Text(
-                  '课表、成绩、学习通与校园服务，集中在一个地方。',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 32),
-                _AboutSectionLabel('软件信息'),
-                const SizedBox(height: 4),
-                _AboutRow(label: '当前版本', detail: _currentVersion),
-                const Divider(height: 1),
-                _AboutRow(
-                  label: '检查软件更新',
-                  detail: _checking
-                      ? '正在检查…'
-                      : _release == null
-                      ? '更新源：${_currentSource.label}'
-                      : '发现新版本 ${_release!.version} · ${_currentSource.label}',
-                  onTap: _checking
-                      ? null
-                      : () => _checkForUpdate(silent: false),
-                  showProgress: _checking,
-                ),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      _error!,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.error,
+            child: TopFadeScrollView(
+              topInset: topInset,
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(24, topInset + 24, 24, 40),
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: Image.asset(
+                        'assets/icon.png',
+                        width: 72,
+                        height: 72,
+                        fit: BoxFit.cover,
+                        excludeFromSemantics: true,
                       ),
                     ),
                   ),
-                const SizedBox(height: 32),
-                _AboutSectionLabel('项目仓库'),
-                const SizedBox(height: 4),
-                _AboutRow(
-                  label: 'Gitee 仓库',
-                  detail: '国内访问推荐',
-                  external: true,
-                  onTap: () =>
-                      _openUrl(context, _giteeRepositoryUri, 'Gitee 仓库'),
-                ),
-                const Divider(height: 1),
-                _AboutRow(
-                  label: 'GitHub 仓库',
-                  detail: '查看源代码与版本发布',
-                  external: true,
-                  onTap: () =>
-                      _openUrl(context, _githubRepositoryUri, 'GitHub 仓库'),
-                ),
-              ],
+                  const SizedBox(height: 20),
+                  Text(
+                    'HunauBox',
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '湖南农业大学校园生活服务',
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+                  Text(
+                    '课表、成绩、学习通与校园服务，集中在一个地方。',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+                  _AboutSectionLabel('软件信息'),
+                  const SizedBox(height: 4),
+                  _AboutRow(label: '当前版本', detail: _currentVersion),
+                  const Divider(height: 1),
+                  _AboutRow(
+                    label: '检查软件更新',
+                    detail: _checking
+                        ? '正在检查…'
+                        : _release == null
+                        ? '更新源：${_currentSource.label}'
+                        : '发现新版本 ${_release!.version} · ${_currentSource.label}',
+                    onTap: _checking
+                        ? null
+                        : () => _checkForUpdate(silent: false),
+                    showProgress: _checking,
+                  ),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        _error!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.error,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 32),
+                  _AboutSectionLabel('项目仓库'),
+                  const SizedBox(height: 4),
+                  _AboutRow(
+                    label: 'Gitee 仓库',
+                    detail: '国内访问推荐',
+                    external: true,
+                    onTap: () =>
+                        _openUrl(context, _giteeRepositoryUri, 'Gitee 仓库'),
+                  ),
+                  const Divider(height: 1),
+                  _AboutRow(
+                    label: 'GitHub 仓库',
+                    detail: '查看源代码与版本发布',
+                    external: true,
+                    onTap: () =>
+                        _openUrl(context, _githubRepositoryUri, 'GitHub 仓库'),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

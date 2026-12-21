@@ -4,6 +4,7 @@ import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../widgets/top_fade_scroll_view.dart';
 import '../services/hot_water_service.dart';
 import 'qr_scanner_page.dart';
 
@@ -79,9 +80,8 @@ class _DormitoryHotWaterPageState extends ConsumerState<DormitoryHotWaterPage> {
       return switch (error.type) {
         HotWaterValveError.busy => '设备正在使用中，请稍后再试',
         HotWaterValveError.offline => '设备暂时离线，请稍后再试',
-        HotWaterValveError.unknown => error.message.isNotEmpty
-            ? error.message
-            : '热水设备操作失败',
+        HotWaterValveError.unknown =>
+          error.message.isNotEmpty ? error.message : '热水设备操作失败',
       };
     }
     if (error is CampusException) return error.message;
@@ -95,15 +95,13 @@ class _DormitoryHotWaterPageState extends ConsumerState<DormitoryHotWaterPage> {
     if (queryCode != null && RegExp(r'^\d{6}$').hasMatch(queryCode)) {
       return queryCode;
     }
-    return RegExp(r'(?<!\d)(\d{6})(?!\d)')
-        .firstMatch(value)
-        ?.group(1);
+    return RegExp(r'(?<!\d)(\d{6})(?!\d)').firstMatch(value)?.group(1);
   }
 
   Future<void> _scanDeviceCode() async {
-    final raw = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => const QrScannerPage()),
-    );
+    final raw = await Navigator.of(
+      context,
+    ).push<String>(MaterialPageRoute(builder: (_) => const QrScannerPage()));
     if (!mounted || raw == null) return;
     final code = _extractPoscode(raw);
     setState(() {
@@ -133,7 +131,9 @@ class _DormitoryHotWaterPageState extends ConsumerState<DormitoryHotWaterPage> {
         _activeValve = result;
         _startedAt = DateTime.now();
         _elapsed = Duration.zero;
-        _poscodeController.text = result.poscode.isEmpty ? code : result.poscode;
+        _poscodeController.text = result.poscode.isEmpty
+            ? code
+            : result.poscode;
       });
       _timer?.cancel();
       _timer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -209,7 +209,9 @@ class _DormitoryHotWaterPageState extends ConsumerState<DormitoryHotWaterPage> {
   @override
   Widget build(BuildContext context) {
     final active = _activeValve;
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text('宿舍热水'),
         actions: [
@@ -220,130 +222,143 @@ class _DormitoryHotWaterPageState extends ConsumerState<DormitoryHotWaterPage> {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _loadRecords,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.water_drop_outlined),
-                        const SizedBox(width: 8),
-                        Text(active == null ? '连接热水设备' : '正在用水'),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    if (active == null) ...[
-                      TextField(
-                        controller: _poscodeController,
-                        keyboardType: TextInputType.number,
-                        maxLength: 6,
-                        enabled: !_busy,
-                        decoration: InputDecoration(
-                          labelText: '设备码',
-                          hintText: '输入设备上的 6 位编号',
-                          border: OutlineInputBorder(),
-                          counterText: '',
-                          suffixIcon: IconButton(
-                            tooltip: '扫描设备码',
-                            onPressed: _busy ? null : _scanDeviceCode,
-                            icon: const Icon(Icons.qr_code_scanner),
+      body: TopFadeScrollView(
+        topInset: topInset,
+        child: RefreshIndicator(
+          onRefresh: _loadRecords,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(16, topInset + 8, 16, 16),
+            children: [
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.water_drop_outlined),
+                          const SizedBox(width: 8),
+                          Text(active == null ? '连接热水设备' : '正在用水'),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      if (active == null) ...[
+                        TextField(
+                          controller: _poscodeController,
+                          keyboardType: TextInputType.number,
+                          maxLength: 6,
+                          enabled: !_busy,
+                          decoration: InputDecoration(
+                            labelText: '设备码',
+                            hintText: '输入设备上的 6 位编号',
+                            border: OutlineInputBorder(),
+                            counterText: '',
+                            suffixIcon: IconButton(
+                              tooltip: '扫描设备码',
+                              onPressed: _busy ? null : _scanDeviceCode,
+                              icon: const Icon(Icons.qr_code_scanner),
+                            ),
                           ),
                         ),
-                      ),
-                      if (_historyPoscodes.isNotEmpty) ...[
+                        if (_historyPoscodes.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: _historyPoscodes.map((code) {
+                              return ChoiceChip(
+                                label: Text(code),
+                                selected: _poscodeController.text == code,
+                                onSelected: _busy
+                                    ? null
+                                    : (_) => setState(() {
+                                        _poscodeController.text = code;
+                                        _error = null;
+                                      }),
+                              );
+                            }).toList(),
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: _busy ? null : _start,
+                          icon: _busy
+                              ? const SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.play_arrow),
+                          label: const Text('开始用水'),
+                        ),
+                      ] else ...[
+                        Text(
+                          active.posname.isEmpty
+                              ? '设备 ${active.poscode}'
+                              : active.posname,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                         const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 4,
-                          children: _historyPoscodes.map((code) {
-                            return ChoiceChip(
-                              label: Text(code),
-                              selected: _poscodeController.text == code,
-                              onSelected: _busy
-                                  ? null
-                                  : (_) => setState(() {
-                                      _poscodeController.text = code;
-                                      _error = null;
-                                    }),
-                            );
-                          }).toList(),
+                        Text(
+                          _formatDuration(_elapsed),
+                          style: Theme.of(context).textTheme.headlineMedium,
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: _busy ? null : _stop,
+                          icon: const Icon(Icons.stop),
+                          label: const Text('关阀并结算'),
                         ),
                       ],
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        onPressed: _busy ? null : _start,
-                        icon: _busy
-                            ? const SizedBox.square(
-                                dimension: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.play_arrow),
-                        label: const Text('开始用水'),
-                      ),
-                    ] else ...[
-                      Text(
-                        active.posname.isEmpty ? '设备 ${active.poscode}' : active.posname,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        _formatDuration(_elapsed),
-                        style: Theme.of(context).textTheme.headlineMedium,
-                      ),
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        onPressed: _busy ? null : _stop,
-                        icon: const Icon(Icons.stop),
-                        label: const Text('关阀并结算'),
-                      ),
+                      if (_error != null) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          _error!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ],
                     ],
-                    if (_error != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        _error!,
-                        style: TextStyle(color: Theme.of(context).colorScheme.error),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text('近期消费', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            if (_loading && _records.isEmpty)
-              const Center(child: CircularProgressIndicator())
-            else if (_records.isEmpty && _error == null)
-              const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(18),
-                  child: Text('暂无热水消费记录'),
-                ),
-              )
-            else
-              ..._records.map(
-                (record) => Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.receipt_long_outlined),
-                    title: Text(record.beginTime.isEmpty ? '用水记录' : record.beginTime),
-                    subtitle: Text('设备 ${record.poscode} · ${record.duration}'),
-                    trailing: Text('¥${record.amount}'),
                   ),
                 ),
               ),
-            if (_error != null && _records.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Text(_error!),
-              ),
-          ],
+              const SizedBox(height: 20),
+              Text('近期消费', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 8),
+              if (_loading && _records.isEmpty)
+                const Center(child: CircularProgressIndicator())
+              else if (_records.isEmpty && _error == null)
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(18),
+                    child: Text('暂无热水消费记录'),
+                  ),
+                )
+              else
+                ..._records.map(
+                  (record) => Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.receipt_long_outlined),
+                      title: Text(
+                        record.beginTime.isEmpty ? '用水记录' : record.beginTime,
+                      ),
+                      subtitle: Text(
+                        '设备 ${record.poscode} · ${record.duration}',
+                      ),
+                      trailing: Text('¥${record.amount}'),
+                    ),
+                  ),
+                ),
+              if (_error != null && _records.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Text(_error!),
+                ),
+            ],
+          ),
         ),
       ),
     );

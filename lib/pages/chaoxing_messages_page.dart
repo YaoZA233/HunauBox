@@ -7,6 +7,7 @@ import '../services/chaoxing_messages_service.dart';
 import '../services/chaoxing_cache_store.dart';
 import 'webview_detail_page.dart';
 import '../widgets/campus_loading_mark.dart';
+import '../widgets/top_fade_scroll_view.dart';
 import '../widgets/campus_progress_bar.dart';
 
 class ChaoxingMessagesPage extends ConsumerStatefulWidget {
@@ -264,7 +265,9 @@ class _ChaoxingMessagesPageState extends ConsumerState<ChaoxingMessagesPage> {
         )
         .toList();
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
+        forceMaterialTransparency: true,
         title: const Text('学习通消息'),
         actions: [
           IconButton(
@@ -300,192 +303,208 @@ class _ChaoxingMessagesPageState extends ConsumerState<ChaoxingMessagesPage> {
               )
             : RefreshIndicator(
                 onRefresh: _load,
-                child: CustomScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                      sliver: SliverToBoxAdapter(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (_loading) ...[
-                              const CampusProgressBar(
-                                value: null,
-                                minHeight: 2,
-                              ),
-                              const SizedBox(height: 12),
-                            ],
-                            if (_refreshError != null)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
-                                child: Text(
-                                  _refreshError!,
-                                  style: TextStyle(color: colors.error),
-                                ),
-                              ),
-                            Row(
-                              children: [
-                                Text(
-                                  '会话 · ${_conversations?.length ?? 0}',
-                                  style: Theme.of(context).textTheme.titleMedium
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                ),
-                              ],
-                            ),
-                            Text(
-                              _loading ? '正在同步，先显示上次的会话' : _syncLabel,
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: colors.onSurfaceVariant),
-                            ),
-                            const SizedBox(height: 14),
-                            TextField(
-                              controller: _search,
-                              onChanged: (value) =>
-                                  setState(() => _query = value),
-                              decoration: InputDecoration(
-                                hintText: '搜索会话或消息摘要',
-                                filled: true,
-                                fillColor: colors.surfaceContainerHighest
-                                    .withValues(alpha: 0.38),
-                                prefixIcon: const Icon(Icons.search_rounded),
-                                suffixIcon: _query.isEmpty
-                                    ? null
-                                    : IconButton(
-                                        tooltip: '清除搜索',
-                                        onPressed: () {
-                                          _search.clear();
-                                          setState(() => _query = '');
-                                        },
-                                        icon: const Icon(Icons.close_rounded),
-                                      ),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                  borderSide: BorderSide.none,
-                                ),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                  borderSide: BorderSide.none,
-                                ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                  borderSide: BorderSide(color: colors.primary),
-                                ),
-                                contentPadding: const EdgeInsets.symmetric(
-                                  vertical: 12,
-                                ),
-                              ),
-                            ),
-                          ],
+                child: TopFadeScrollView(
+                  topInset: MediaQuery.paddingOf(context).top + kToolbarHeight,
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          20,
+                          MediaQuery.paddingOf(context).top +
+                              kToolbarHeight +
+                              16,
+                          20,
+                          16,
                         ),
-                      ),
-                    ),
-                    if (entries.isEmpty)
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(
-                          child: Text(
-                            _query.isEmpty ? '会话尚未同步，请下拉重试' : '没有找到匹配的会话',
+                        sliver: SliverToBoxAdapter(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (_loading) ...[
+                                const CampusProgressBar(
+                                  value: null,
+                                  minHeight: 2,
+                                ),
+                                const SizedBox(height: 12),
+                              ],
+                              if (_refreshError != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: Text(
+                                    _refreshError!,
+                                    style: TextStyle(color: colors.error),
+                                  ),
+                                ),
+                              Row(
+                                children: [
+                                  Text(
+                                    '会话 · ${_conversations?.length ?? 0}',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                ],
+                              ),
+                              Text(
+                                _loading ? '正在同步，先显示上次的会话' : _syncLabel,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: colors.onSurfaceVariant),
+                              ),
+                              const SizedBox(height: 14),
+                              TextField(
+                                controller: _search,
+                                onChanged: (value) =>
+                                    setState(() => _query = value),
+                                decoration: InputDecoration(
+                                  hintText: '搜索会话或消息摘要',
+                                  filled: true,
+                                  fillColor: colors.surfaceContainerHighest
+                                      .withValues(alpha: 0.38),
+                                  prefixIcon: const Icon(Icons.search_rounded),
+                                  suffixIcon: _query.isEmpty
+                                      ? null
+                                      : IconButton(
+                                          tooltip: '清除搜索',
+                                          onPressed: () {
+                                            _search.clear();
+                                            setState(() => _query = '');
+                                          },
+                                          icon: const Icon(Icons.close_rounded),
+                                        ),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                    borderSide: BorderSide.none,
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                    borderSide: BorderSide.none,
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                    borderSide: BorderSide(
+                                      color: colors.primary,
+                                    ),
+                                  ),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    vertical: 12,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      )
-                    else
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                        sliver: SliverList.separated(
-                          itemCount: entries.length,
-                          separatorBuilder: (_, _) => const Divider(height: 1),
-                          itemBuilder: (context, index) {
-                            final c = entries[index];
-                            return Material(
-                              color: Colors.transparent,
-                              child: InkWell(
-                                onTap: () => _openConversation(c),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 13,
-                                    horizontal: 4,
-                                  ),
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      _ConversationAvatar(
-                                        name: c.name,
-                                        avatarUrl: c.avatarUrl,
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
-                                              children: [
-                                                Expanded(
-                                                  child: Text(
-                                                    c.name,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: Theme.of(context)
-                                                        .textTheme
-                                                        .titleSmall
-                                                        ?.copyWith(
-                                                          fontWeight:
-                                                              FontWeight.w700,
-                                                        ),
-                                                  ),
-                                                ),
-                                                if (c.time.isNotEmpty) ...[
-                                                  const SizedBox(width: 8),
-                                                  Text(
-                                                    c.time,
-                                                    maxLines: 1,
-                                                    style: Theme.of(context)
-                                                        .textTheme
-                                                        .bodySmall
-                                                        ?.copyWith(
-                                                          color: colors
-                                                              .onSurfaceVariant,
-                                                        ),
-                                                  ),
-                                                ],
-                                              ],
-                                            ),
-                                            if (c.preview.isNotEmpty) ...[
-                                              const SizedBox(height: 5),
-                                              Text(
-                                                c.preview,
-                                                maxLines: 2,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: Theme.of(context)
-                                                    .textTheme
-                                                    .bodyMedium
-                                                    ?.copyWith(
-                                                      color: colors
-                                                          .onSurfaceVariant,
-                                                    ),
-                                              ),
-                                            ],
-                                          ],
+                      ),
+                      if (entries.isEmpty)
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(
+                            child: Text(
+                              _query.isEmpty ? '会话尚未同步，请下拉重试' : '没有找到匹配的会话',
+                            ),
+                          ),
+                        )
+                      else
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                          sliver: SliverList.separated(
+                            itemCount: entries.length,
+                            separatorBuilder: (_, _) =>
+                                const Divider(height: 1),
+                            itemBuilder: (context, index) {
+                              final c = entries[index];
+                              return Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  onTap: () => _openConversation(c),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 13,
+                                      horizontal: 4,
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        _ConversationAvatar(
+                                          name: c.name,
+                                          avatarUrl: c.avatarUrl,
                                         ),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Icon(
-                                        Icons.chevron_right_rounded,
-                                        size: 20,
-                                        color: colors.outline,
-                                      ),
-                                    ],
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: Text(
+                                                      c.name,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .titleSmall
+                                                          ?.copyWith(
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                  if (c.time.isNotEmpty) ...[
+                                                    const SizedBox(width: 8),
+                                                    Text(
+                                                      c.time,
+                                                      maxLines: 1,
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .bodySmall
+                                                          ?.copyWith(
+                                                            color: colors
+                                                                .onSurfaceVariant,
+                                                          ),
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
+                                              if (c.preview.isNotEmpty) ...[
+                                                const SizedBox(height: 5),
+                                                Text(
+                                                  c.preview,
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .bodyMedium
+                                                      ?.copyWith(
+                                                        color: colors
+                                                            .onSurfaceVariant,
+                                                      ),
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Icon(
+                                          Icons.chevron_right_rounded,
+                                          size: 20,
+                                          color: colors.outline,
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                            );
-                          },
+                              );
+                            },
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
       ),
@@ -632,7 +651,9 @@ class _ConversationPageState extends State<_ConversationPage> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
+        forceMaterialTransparency: true,
         title: Text(
           widget.conversation.name,
           maxLines: 2,
@@ -667,44 +688,51 @@ class _ConversationPageState extends State<_ConversationPage> {
             if (messages.isEmpty) {
               return Center(child: Text(_error ?? '当前没有可显示的消息'));
             }
-            return ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-              itemCount: messages.length + 1,
-              itemBuilder: (context, index) {
-                if (index == 0) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerHighest.withValues(
-                          alpha: 0.48,
+            return TopFadeScrollView(
+              topInset: MediaQuery.paddingOf(context).top + kToolbarHeight,
+              child: ListView.builder(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  MediaQuery.paddingOf(context).top + kToolbarHeight + 12,
+                  16,
+                  24,
+                ),
+                itemCount: messages.length + 1,
+                itemBuilder: (context, index) {
+                  if (index == 0) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
                         ),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        _error ??
-                            (_refreshing
-                                ? '正在刷新，先显示已有消息…'
-                                : _fromCache
-                                ? '显示上次保存的消息。更早记录和附件请在网页中查看。'
-                                : '更早记录和附件请在网页中查看。'),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerHighest.withValues(
+                            alpha: 0.48,
+                          ),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          _error ??
+                              (_refreshing
+                                  ? '正在刷新，先显示已有消息…'
+                                  : _fromCache
+                                  ? '显示上次保存的消息。更早记录和附件请在网页中查看。'
+                                  : '更早记录和附件请在网页中查看。'),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: colors.onSurfaceVariant),
                         ),
                       ),
-                    ),
+                    );
+                  }
+                  final message = messages[index - 1];
+                  return _ChatMessageRow(
+                    message: message,
+                    maxBubbleWidth: MediaQuery.sizeOf(context).width * 0.76,
                   );
-                }
-                final message = messages[index - 1];
-                return _ChatMessageRow(
-                  message: message,
-                  maxBubbleWidth: MediaQuery.sizeOf(context).width * 0.76,
-                );
-              },
+                },
+              ),
             );
           },
         ),

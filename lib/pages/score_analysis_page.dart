@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/campus_api_provider.dart';
 import '../widgets/campus_loading_mark.dart';
 import '../widgets/campus_progress_bar.dart';
+import '../widgets/top_fade_scroll_view.dart';
 
 class ScoreAnalysisPage extends ConsumerStatefulWidget {
   const ScoreAnalysisPage({super.key, this.loadScores});
@@ -36,9 +37,8 @@ class _ScoreAnalysisPageState extends ConsumerState<ScoreAnalysisPage> {
     return Map<SemesterModel, List<ScoreModel>>.fromEntries(entries);
   }
 
-  Future<_AnalysisSnapshot> _load() async => _AnalysisSnapshot.from(
-    await (widget.loadScores ?? _fetchAllScores)(),
-  );
+  Future<_AnalysisSnapshot> _load() async =>
+      _AnalysisSnapshot.from(await (widget.loadScores ?? _fetchAllScores)());
 
   Future<void> _reload() async {
     final next = _load();
@@ -52,47 +52,61 @@ class _ScoreAnalysisPageState extends ConsumerState<ScoreAnalysisPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('成绩分析'),
-      actions: [
-        IconButton(
-          onPressed: _reload,
-          icon: const Icon(Icons.refresh_rounded),
-          tooltip: '重新分析',
-        ),
-      ],
-    ),
-    body: FutureBuilder<_AnalysisSnapshot>(
-      future: _analysisFuture,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CampusLoadingMark(size: 36));
-        }
-        if (snapshot.hasError ||
-            snapshot.data == null ||
-            snapshot.data!.isEmpty) {
-          return _AnalysisStatus(error: snapshot.hasError, onRetry: _reload);
-        }
-        return RefreshIndicator(
-          onRefresh: _reload,
-          child: _AnalysisContent(analysis: snapshot.data!),
-        );
-      },
-    ),
-  );
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        title: const Text('成绩分析'),
+        actions: [
+          IconButton(
+            onPressed: _reload,
+            icon: const Icon(Icons.refresh_rounded),
+            tooltip: '重新分析',
+          ),
+        ],
+      ),
+      body: FutureBuilder<_AnalysisSnapshot>(
+        future: _analysisFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return Padding(
+              padding: EdgeInsets.only(top: topInset),
+              child: const Center(child: CampusLoadingMark(size: 36)),
+            );
+          }
+          if (snapshot.hasError ||
+              snapshot.data == null ||
+              snapshot.data!.isEmpty) {
+            return _AnalysisStatus(error: snapshot.hasError, onRetry: _reload);
+          }
+          return TopFadeScrollView(
+            topInset: topInset,
+            child: RefreshIndicator(
+              onRefresh: _reload,
+              child: _AnalysisContent(
+                analysis: snapshot.data!,
+                topInset: topInset,
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
 }
 
 class _AnalysisContent extends StatelessWidget {
-  const _AnalysisContent({required this.analysis});
+  const _AnalysisContent({required this.analysis, required this.topInset});
   final _AnalysisSnapshot analysis;
+  final double topInset;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      padding: EdgeInsets.fromLTRB(16, topInset + 8, 16, 32),
       children: [
         Container(
           padding: const EdgeInsets.all(20),

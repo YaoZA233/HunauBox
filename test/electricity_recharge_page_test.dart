@@ -160,7 +160,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(service.areaCalls, 1);
     final roomDropdown = find.byType(DropdownButtonFormField<String>).last;
-    await tester.ensureVisible(roomDropdown);
+    await Scrollable.ensureVisible(tester.element(roomDropdown), alignment: .4);
     await tester.pumpAndSettle();
     await tester.tap(roomDropdown);
     await tester.pumpAndSettle();

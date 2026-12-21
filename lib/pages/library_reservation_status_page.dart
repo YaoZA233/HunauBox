@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/campus_api_provider.dart';
+import '../widgets/top_fade_scroll_view.dart';
 import '../widgets/app_ui_kit.dart';
 import '../widgets/campus_loading_mark.dart';
 
@@ -131,8 +132,10 @@ class _LibraryReservationStatusPageState
     final upcoming = (_data?.nearReserves ?? const <LibraryReserveModel>[])
         .where((item) => !currentIds.contains(item.id))
         .toList();
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text('我的座位预约'),
         actions: [
@@ -144,58 +147,64 @@ class _LibraryReservationStatusPageState
         ],
       ),
       body: _loading && _data == null
-          ? const Center(child: CampusLoadingMark(size: 38))
-          : RefreshIndicator(
-              onRefresh: _load,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-                children: [
-                  if (_loading) const LinearProgressIndicator(),
-                  if (_error != null) ...[
-                    AppCard(
-                      variant: AppCardVariant.filled,
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              _error!,
-                              style: TextStyle(color: colors.error),
+          ? Padding(
+              padding: EdgeInsets.only(top: topInset),
+              child: const Center(child: CampusLoadingMark(size: 38)),
+            )
+          : TopFadeScrollView(
+              topInset: topInset,
+              child: RefreshIndicator(
+                onRefresh: _load,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(16, topInset + 14, 16, 28),
+                  children: [
+                    if (_loading) const LinearProgressIndicator(),
+                    if (_error != null) ...[
+                      AppCard(
+                        variant: AppCardVariant.filled,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _error!,
+                                style: TextStyle(color: colors.error),
+                              ),
                             ),
-                          ),
-                          TextButton(
-                            onPressed: _loading ? null : _load,
-                            child: const Text('重试'),
-                          ),
-                        ],
+                            TextButton(
+                              onPressed: _loading ? null : _load,
+                              child: const Text('重试'),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
+                      const SizedBox(height: 16),
+                    ],
+                    _sectionTitle('当前预约'),
+                    const SizedBox(height: 8),
+                    if (current.isEmpty)
+                      const AppCard(
+                        variant: AppCardVariant.filled,
+                        child: Text('当前没有进行中的座位预约'),
+                      )
+                    else
+                      ...current.map(
+                        (item) => _reservationCard(item, upcoming: false),
+                      ),
+                    const SizedBox(height: 20),
+                    _sectionTitle('即将开始'),
+                    const SizedBox(height: 8),
+                    if (upcoming.isEmpty)
+                      const AppCard(
+                        variant: AppCardVariant.filled,
+                        child: Text('暂无即将开始的预约'),
+                      )
+                    else
+                      ...upcoming.map(
+                        (item) => _reservationCard(item, upcoming: true),
+                      ),
                   ],
-                  _sectionTitle('当前预约'),
-                  const SizedBox(height: 8),
-                  if (current.isEmpty)
-                    const AppCard(
-                      variant: AppCardVariant.filled,
-                      child: Text('当前没有进行中的座位预约'),
-                    )
-                  else
-                    ...current.map(
-                      (item) => _reservationCard(item, upcoming: false),
-                    ),
-                  const SizedBox(height: 20),
-                  _sectionTitle('即将开始'),
-                  const SizedBox(height: 8),
-                  if (upcoming.isEmpty)
-                    const AppCard(
-                      variant: AppCardVariant.filled,
-                      child: Text('暂无即将开始的预约'),
-                    )
-                  else
-                    ...upcoming.map(
-                      (item) => _reservationCard(item, upcoming: true),
-                    ),
-                ],
+                ),
               ),
             ),
     );

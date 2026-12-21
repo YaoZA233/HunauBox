@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../widgets/top_fade_scroll_view.dart';
 import '../providers/campus_api_provider.dart';
 import '../services/app_logger.dart';
 import '../services/balance_insights_service.dart';
@@ -626,6 +627,7 @@ class _ElectricityRechargePageState
   Widget _buildPage(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final amount = int.tryParse(_amountController.text.trim());
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     final canRecharge =
         _selectedArea != null &&
         _selectedBuilding != null &&
@@ -637,6 +639,7 @@ class _ElectricityRechargePageState
         amount <= 1000 &&
         !_isPaying;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text('电费充值'),
         actions: [
@@ -650,31 +653,37 @@ class _ElectricityRechargePageState
         ],
       ),
       body: _isLoading
-          ? const Center(child: CampusLoadingMark(size: 36))
+          ? Padding(
+              padding: EdgeInsets.only(top: topInset),
+              child: const Center(child: CampusLoadingMark(size: 36)),
+            )
           : _error != null
-          ? Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+          ? Padding(
+              padding: EdgeInsets.only(top: topInset),
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton.icon(
-                    onPressed: _initData,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('重试'),
-                  ),
-                ],
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: _initData,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('重试'),
+                    ),
+                  ],
+                ),
               ),
             )
-          : SafeArea(
-              top: false,
+          : TopFadeScrollView(
+              topInset: topInset,
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                padding: EdgeInsets.fromLTRB(20, topInset + 12, 20, 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/campus_api_provider.dart';
 import '../widgets/campus_loading_mark.dart';
+import '../widgets/campus_records_ui.dart';
+import '../widgets/top_fade_scroll_view.dart';
 
 class SunshinePage extends ConsumerStatefulWidget {
   final SunshineGateway? service;
@@ -40,71 +42,103 @@ class _SunshinePageState extends ConsumerState<SunshinePage> {
     } catch (_) {}
   }
 
+  Future<void> _compose() async {
+    final changed = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => SunshineFormPage(service: service)),
+    );
+    if (changed == true && mounted) await _refresh();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
+    final bottom = MediaQuery.paddingOf(context).bottom;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
+        forceMaterialTransparency: true,
         title: const Text('阳光服务'),
         actions: [
           IconButton(
+            tooltip: '刷新',
             onPressed: _refresh,
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          final changed = await Navigator.push<bool>(
-            context,
-            MaterialPageRoute(
-              builder: (_) => SunshineFormPage(service: service),
-            ),
-          );
-          if (changed == true && mounted) await _refresh();
-        },
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('提交诉求'),
-      ),
       body: FutureBuilder<List<SunshineLetter>>(
         future: future,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CampusLoadingMark(size: 36));
-          }
-          if (snapshot.hasError) {
-            return _SunshineLoadError(
-              error: snapshot.error!,
-              onRetry: _refresh,
-            );
-          }
-          final list = snapshot.data ?? <SunshineLetter>[];
+          final list = snapshot.data ?? const <SunshineLetter>[];
+          final waiting = snapshot.connectionState == ConnectionState.waiting;
+          final overview = stats;
           return RefreshIndicator(
+            edgeOffset: topInset,
             onRefresh: _refresh,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 100),
-              children: [
-                _hero(c),
-                const SizedBox(height: 16),
-                _stats(c),
-                const SizedBox(height: 22),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('我的诉求', style: Theme.of(context).textTheme.titleLarge),
-                    Text(
-                      '${list.length} 条',
-                      style: TextStyle(color: c.primary),
-                    ),
-                  ],
+            child: TopFadeScrollView(
+              topInset: topInset,
+              fadeExtent: 20,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  topInset + 22,
+                  20,
+                  24 + bottom,
                 ),
-                const SizedBox(height: 10),
-                if (list.isEmpty)
-                  _empty(c)
-                else
-                  ...list.map((e) => _card(c, e)),
-              ],
+                children: [
+                  CampusRecordsHeading(
+                    title: '我的诉求',
+                    caption: !waiting && !snapshot.hasError
+                        ? '${list.length} 条'
+                        : null,
+                    action: FilledButton.tonal(
+                      onPressed: _compose,
+                      child: const Text('提交诉求'),
+                    ),
+                  ),
+                  if (overview != null && !waiting && !snapshot.hasError)
+                    ExpansionTile(
+                      title: const Text('平台办理概况'),
+                      tilePadding: EdgeInsets.zero,
+                      childrenPadding: const EdgeInsets.only(bottom: 12),
+                      shape: const Border(),
+                      collapsedShape: const Border(),
+                      children: [
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Wrap(
+                            spacing: 18,
+                            runSpacing: 8,
+                            children: [
+                              Text('全部 ${overview.total}'),
+                              Text('办理中 ${overview.processing}'),
+                              Text('已办结 ${overview.completed}'),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  if (waiting)
+                    const Padding(
+                      padding: EdgeInsets.all(28),
+                      child: Center(child: CampusLoadingMark(size: 28)),
+                    )
+                  else if (snapshot.hasError)
+                    _SunshineLoadError(
+                      error: snapshot.error!,
+                      onRetry: _refresh,
+                    )
+                  else if (list.isEmpty)
+                    const CampusRecordsEmpty(
+                      title: '还没有诉求记录',
+                      description: '提交后可在此查看办理进度和回复。',
+                    )
+                  else
+                    for (final item in list) _record(item),
+                ],
+              ),
             ),
           );
         },
@@ -112,112 +146,23 @@ class _SunshinePageState extends ConsumerState<SunshinePage> {
     );
   }
 
-  Widget _hero(ColorScheme c) => Container(
-    padding: const EdgeInsets.all(22),
-    decoration: BoxDecoration(
-      gradient: LinearGradient(colors: [c.primary, c.tertiary]),
-      borderRadius: BorderRadius.circular(24),
+  Widget _record(SunshineLetter item) => CampusRecordRow(
+    title: item.title.isEmpty ? '未命名诉求' : item.title,
+    metadata: [
+      [
+        item.department,
+        item.date,
+      ].where((value) => value.isNotEmpty).join(' · '),
+    ],
+    status: CampusRecordStatus(
+      item.statusLabel,
+      emphasized: item.status != '2',
     ),
-    child: const Row(
-      children: [
-        Icon(Icons.wb_sunny_rounded, color: Colors.white, size: 32),
-        SizedBox(width: 16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '把建议送到校园',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              SizedBox(height: 5),
-              Text(
-                '提交诉求、查询进度，推动校园服务变得更好',
-                style: TextStyle(color: Colors.white70),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-  Widget _stats(ColorScheme c) => Container(
-    padding: const EdgeInsets.symmetric(vertical: 18),
-    decoration: BoxDecoration(
-      color: c.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(18),
-    ),
-    child: Row(
-      children: [
-        _stat(c, stats?.total.toString() ?? '—', '全部'),
-        _stat(c, stats?.processing.toString() ?? '—', '办理中'),
-        _stat(c, stats?.completed.toString() ?? '—', '已办结'),
-      ],
-    ),
-  );
-  Widget _stat(ColorScheme c, String value, String label) => Expanded(
-    child: Column(
-      children: [
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.w800,
-            color: c.primary,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(label, style: TextStyle(color: c.onSurfaceVariant, fontSize: 12)),
-      ],
-    ),
-  );
-  Widget _card(ColorScheme c, SunshineLetter e) => Card(
-    margin: const EdgeInsets.only(bottom: 10),
-    child: ListTile(
-      contentPadding: const EdgeInsets.all(14),
-      leading: CircleAvatar(
-        backgroundColor: c.primaryContainer,
-        child: Icon(
-          e.status == '2' ? Icons.check_rounded : Icons.pending_actions_rounded,
-          color: c.onPrimaryContainer,
-        ),
+    onTap: () => Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SunshineDetailPage(service: service, letter: item),
       ),
-      title: Text(
-        e.title.isEmpty ? '未命名诉求' : e.title,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-      ),
-      subtitle: Text(
-        '${e.department.isEmpty ? '阳光服务' : e.department} · ${e.date}',
-      ),
-      trailing: Text(
-        e.statusLabel,
-        style: TextStyle(
-          color: e.status == '2' ? Colors.green : c.primary,
-          fontSize: 12,
-        ),
-      ),
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => SunshineDetailPage(service: service, letter: e),
-        ),
-      ),
-    ),
-  );
-  Widget _empty(ColorScheme c) => Padding(
-    padding: const EdgeInsets.only(top: 60),
-    child: Column(
-      children: [
-        Icon(Icons.mark_email_unread_outlined, size: 48, color: c.outline),
-        const SizedBox(height: 12),
-        const Text('还没有诉求记录'),
-        Text('点击右下角提交第一条建议', style: TextStyle(color: c.onSurfaceVariant)),
-      ],
     ),
   );
 }
@@ -232,7 +177,8 @@ class SunshineDetailPage extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('诉求详情')),
+    extendBodyBehindAppBar: true,
+    appBar: AppBar(forceMaterialTransparency: true, title: const Text('诉求详情')),
     body: FutureBuilder<SunshineTicketDetail>(
       future: service.fetchTicketDetail(letter.id),
       builder: (context, s) {
@@ -243,23 +189,31 @@ class SunshineDetailPage extends StatelessWidget {
         }
         final d = s.data!;
         final c = Theme.of(context).colorScheme;
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            Text(d.title, style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 16),
-            _info(c, '当前状态', d.statusLabel),
-            _info(
-              c,
-              '受理单位',
-              d.handlingDepartment.isEmpty
-                  ? d.expectedDepartment
-                  : d.handlingDepartment,
+        return TopFadeScrollView(
+          topInset: MediaQuery.paddingOf(context).top + kToolbarHeight,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              MediaQuery.paddingOf(context).top + kToolbarHeight + 20,
+              20,
+              20,
             ),
-            _info(c, '提交人', d.submitter),
-            _info(c, '内容', d.content),
-            if (d.remark.isNotEmpty) _info(c, '处理备注', d.remark),
-          ],
+            children: [
+              Text(d.title, style: Theme.of(context).textTheme.headlineSmall),
+              const SizedBox(height: 16),
+              _info(c, '当前状态', d.statusLabel),
+              _info(
+                c,
+                '受理单位',
+                d.handlingDepartment.isEmpty
+                    ? d.expectedDepartment
+                    : d.handlingDepartment,
+              ),
+              _info(c, '提交人', d.submitter),
+              _info(c, '内容', d.content),
+              if (d.remark.isNotEmpty) _info(c, '处理备注', d.remark),
+            ],
+          ),
         );
       },
     ),
@@ -338,65 +292,84 @@ class _SunshineFormPageState extends State<SunshineFormPage> {
     final c = Theme.of(context).colorScheme;
     if (form == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('提交诉求')),
+        extendBodyBehindAppBar: true,
+        appBar: AppBar(
+          forceMaterialTransparency: true,
+          title: const Text('提交诉求'),
+        ),
         body: loadError == null
             ? const Center(child: CampusLoadingMark(size: 36))
             : _SunshineLoadError(error: loadError!, onRetry: _load),
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('提交诉求')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Text('写下你想推动的改变', style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 6),
-          Text('我们会将诉求转交给对应单位处理', style: TextStyle(color: c.onSurfaceVariant)),
-          const SizedBox(height: 24),
-          TextField(
-            controller: title,
-            decoration: const InputDecoration(labelText: '诉求标题'),
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        forceMaterialTransparency: true,
+        title: const Text('提交诉求'),
+      ),
+      body: TopFadeScrollView(
+        topInset: MediaQuery.paddingOf(context).top + kToolbarHeight,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            MediaQuery.paddingOf(context).top + kToolbarHeight + 20,
+            20,
+            20,
           ),
-          const SizedBox(height: 14),
-          DropdownButtonFormField<SunshineDepartment>(
-            initialValue: department,
-            decoration: const InputDecoration(labelText: '受理单位'),
-            items: form!.departments
-                .map((e) => DropdownMenuItem(value: e, child: Text(e.name)))
-                .toList(),
-            onChanged: (v) => setState(() => department = v),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: content,
-            minLines: 5,
-            maxLines: 8,
-            decoration: const InputDecoration(labelText: '具体内容'),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: phone,
-            keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(labelText: '联系电话'),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: email,
-            decoration: const InputDecoration(labelText: '电子邮箱（选填）'),
-          ),
-          const SizedBox(height: 26),
-          FilledButton.icon(
-            onPressed: busy ? null : _submit,
-            icon: busy
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CampusLoadingMark(size: 16),
-                  )
-                : const Icon(Icons.send_rounded),
-            label: Text(busy ? '正在提交…' : '确认提交'),
-          ),
-        ],
+          children: [
+            Text('写下你想推动的改变', style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 6),
+            Text(
+              '我们会将诉求转交给对应单位处理',
+              style: TextStyle(color: c.onSurfaceVariant),
+            ),
+            const SizedBox(height: 24),
+            TextField(
+              controller: title,
+              decoration: const InputDecoration(labelText: '诉求标题'),
+            ),
+            const SizedBox(height: 14),
+            DropdownButtonFormField<SunshineDepartment>(
+              initialValue: department,
+              decoration: const InputDecoration(labelText: '受理单位'),
+              items: form!.departments
+                  .map((e) => DropdownMenuItem(value: e, child: Text(e.name)))
+                  .toList(),
+              onChanged: (v) => setState(() => department = v),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: content,
+              minLines: 5,
+              maxLines: 8,
+              decoration: const InputDecoration(labelText: '具体内容'),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: phone,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(labelText: '联系电话'),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: email,
+              decoration: const InputDecoration(labelText: '电子邮箱（选填）'),
+            ),
+            const SizedBox(height: 26),
+            FilledButton.icon(
+              onPressed: busy ? null : _submit,
+              icon: busy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CampusLoadingMark(size: 16),
+                    )
+                  : const Icon(Icons.send_rounded),
+              label: Text(busy ? '正在提交…' : '确认提交'),
+            ),
+          ],
+        ),
       ),
     );
   }

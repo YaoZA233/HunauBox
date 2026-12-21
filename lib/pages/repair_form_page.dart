@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models/leave_application.dart';
 import '../widgets/campus_loading_mark.dart';
+import '../widgets/top_fade_scroll_view.dart';
 
 class RepairFormPage extends StatefulWidget {
   final RepairGateway service;
@@ -363,7 +364,9 @@ class _RepairFormPageState extends State<RepairFormPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    extendBodyBehindAppBar: true,
     appBar: AppBar(
+      forceMaterialTransparency: true,
       title: Text(widget.draftOrder == null ? widget.catalog.title : '编辑报修草稿'),
     ),
     body: _loading
@@ -385,39 +388,47 @@ class _RepairFormPageState extends State<RepairFormPage> {
             key: _form,
             child: AbsorbPointer(
               absorbing: _busy,
-              child: ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  Text(
-                    widget.catalog.subtitle,
-                    style: Theme.of(context).textTheme.titleMedium,
+              child: TopFadeScrollView(
+                topInset: MediaQuery.paddingOf(context).top + kToolbarHeight,
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    MediaQuery.paddingOf(context).top + kToolbarHeight + 20,
+                    20,
+                    20,
                   ),
-                  const SizedBox(height: 20),
-                  for (final field in _session!.fields)
-                    if (!field.hidden) _field(field),
-                  if (_session!.saveDraftActionId != null) ...[
-                    OutlinedButton.icon(
-                      onPressed: _busy || _activeField != null
-                          ? null
-                          : () => _submit(saveDraft: true),
-                      icon: const Icon(Icons.save_outlined),
-                      label: const Text('保存草稿'),
+                  children: [
+                    Text(
+                      widget.catalog.subtitle,
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 20),
+                    for (final field in _session!.fields)
+                      if (!field.hidden) _field(field),
+                    if (_session!.saveDraftActionId != null) ...[
+                      OutlinedButton.icon(
+                        onPressed: _busy || _activeField != null
+                            ? null
+                            : () => _submit(saveDraft: true),
+                        icon: const Icon(Icons.save_outlined),
+                        label: const Text('保存草稿'),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    FilledButton.icon(
+                      onPressed: _busy || _activeField != null ? null : _submit,
+                      icon: _busy
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CampusLoadingMark(size: 16),
+                            )
+                          : const Icon(Icons.send_outlined),
+                      label: Text(_busy ? '正在提交…' : '提交报修'),
+                    ),
+                    const SizedBox(height: 24),
                   ],
-                  FilledButton.icon(
-                    onPressed: _busy || _activeField != null ? null : _submit,
-                    icon: _busy
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CampusLoadingMark(size: 16),
-                          )
-                        : const Icon(Icons.send_outlined),
-                    label: Text(_busy ? '正在提交…' : '提交报修'),
-                  ),
-                  const SizedBox(height: 24),
-                ],
+                ),
               ),
             ),
           ),

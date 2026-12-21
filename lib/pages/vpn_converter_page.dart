@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../widgets/top_fade_scroll_view.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:pointycastle/export.dart' as pc;
@@ -103,8 +104,12 @@ class _VpnConverterPageState extends State<VpnConverterPage> {
       String port = '';
       final domainPlusPath = url;
       final firstSlash = domainPlusPath.indexOf('/');
-      String hostPart = firstSlash == -1 ? domainPlusPath : domainPlusPath.substring(0, firstSlash);
-      String pathPart = firstSlash == -1 ? '' : domainPlusPath.substring(firstSlash);
+      String hostPart = firstSlash == -1
+          ? domainPlusPath
+          : domainPlusPath.substring(0, firstSlash);
+      String pathPart = firstSlash == -1
+          ? ''
+          : domainPlusPath.substring(firstSlash);
 
       if (hostPart.contains(':')) {
         final parts = hostPart.split(':');
@@ -134,9 +139,9 @@ class _VpnConverterPageState extends State<VpnConverterPage> {
     } catch (e) {
       _logger.e('URL Conversion Error: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('转换失败: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('转换失败: $e')));
       }
     }
   }
@@ -149,9 +154,9 @@ class _VpnConverterPageState extends State<VpnConverterPage> {
     } catch (e) {
       _logger.e('Open Browser Error: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('跳转浏览器失败')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('跳转浏览器失败')));
       }
     }
   }
@@ -159,174 +164,211 @@ class _VpnConverterPageState extends State<VpnConverterPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text('WebVPN 转换器'),
         elevation: 0,
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        forceMaterialTransparency: true,
       ),
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 16),
-              // 顶部横幅 - MD2 风格提示
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF1F3F4),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.shield_outlined, color: Color(0xFF5F6368), size: 20),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Text(
-                        '将普通校内链接转换为 WebVPN 链接，以便在校外直接访问。',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: Color(0xFF5F6368),
-                          height: 1.5,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 32),
-
-              // MD2 风格输入框 (带悬浮标签)
-              TextField(
-                controller: _urlController,
-                style: const TextStyle(fontSize: 15),
-                decoration: InputDecoration(
-                  labelText: '原始地址',
-                  labelStyle: TextStyle(color: Colors.grey[600], fontSize: 14),
-                  floatingLabelStyle: TextStyle(color: Theme.of(context).primaryColor, fontWeight: FontWeight.w500),
-                  hintText: 'https://jwxt.hunau.edu.cn/...',
-                  hintStyle: TextStyle(color: Colors.grey[350], fontSize: 14),
-                  filled: false,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(6),
-                    borderSide: BorderSide(color: Colors.grey[400]!),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(6),
-                    borderSide: BorderSide(color: Colors.grey[400]!),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(6),
-                    borderSide: BorderSide(color: Theme.of(context).primaryColor, width: 2),
-                  ),
-                  suffixIcon: IconButton(
-                    icon: const Icon(Icons.content_paste_outlined, size: 20),
-                    onPressed: () async {
-                      final data = await Clipboard.getData(Clipboard.kTextPlain);
-                      if (data?.text != null) {
-                        _urlController.text = data!.text!;
-                        _convert();
-                      }
-                    },
-                  ),
-                ),
-                onChanged: (_) => _convert(),
-              ),
-
-              const SizedBox(height: 40),
-
-              // 转换结果展示
-              if (_convertedUrl.isNotEmpty) ...[
-                const Text(
-                  '转换结果',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF202124),
-                    letterSpacing: 0.25,
-                  ),
-                ),
-                const SizedBox(height: 12),
-
-                // 代码块样式的链接显示
+      body: TopFadeScrollView(
+        topInset: MediaQuery.paddingOf(context).top + kToolbarHeight,
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              24,
+              MediaQuery.paddingOf(context).top + kToolbarHeight + 16,
+              24,
+              24,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 16),
+                // 顶部横幅 - MD2 风格提示
                 Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: const Color(0xFFF1F3F4),
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  child: SelectableText(
-                    _convertedUrl,
-                    style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 13,
-                      color: Color(0xFF1967D2),
-                      height: 1.4,
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 8),
-
-                // 右对齐的动作按钮栏
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: _convertedUrl));
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('已复制到剪贴板'),
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.copy_outlined, size: 18),
-                      label: const Text('复制'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF5F6368),
-                        side: const BorderSide(color: Color(0xFFDADCE0)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    ElevatedButton.icon(
-                      onPressed: _openInBrowser,
-                      icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                      label: const Text('访问'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Theme.of(context).primaryColor,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                      ),
-                    ),
-                  ],
-                ),
-              ] else ...[
-                // 未输入时的占位
-                Center(
-                  child: Column(
+                  child: Row(
                     children: [
-                      const SizedBox(height: 40),
-                      Icon(Icons.link_off_outlined, size: 48, color: Colors.grey[200]),
-                      const SizedBox(height: 16),
-                      Text(
-                        '在上方粘贴链接以开始转换',
-                        style: TextStyle(color: Colors.grey[400], fontSize: 13),
+                      const Icon(
+                        Icons.shield_outlined,
+                        color: Color(0xFF5F6368),
+                        size: 20,
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Text(
+                          '将普通校内链接转换为 WebVPN 链接，以便在校外直接访问。',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Color(0xFF5F6368),
+                            height: 1.5,
+                          ),
+                        ),
                       ),
                     ],
                   ),
                 ),
-              ],
+                const SizedBox(height: 32),
 
-              const SizedBox(height: 60),
-            ],
+                // MD2 风格输入框 (带悬浮标签)
+                TextField(
+                  controller: _urlController,
+                  style: const TextStyle(fontSize: 15),
+                  decoration: InputDecoration(
+                    labelText: '原始地址',
+                    labelStyle: TextStyle(
+                      color: Colors.grey[600],
+                      fontSize: 14,
+                    ),
+                    floatingLabelStyle: TextStyle(
+                      color: Theme.of(context).primaryColor,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    hintText: 'https://jwxt.hunau.edu.cn/...',
+                    hintStyle: TextStyle(color: Colors.grey[350], fontSize: 14),
+                    filled: false,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 18,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                      borderSide: BorderSide(color: Colors.grey[400]!),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                      borderSide: BorderSide(color: Colors.grey[400]!),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                      borderSide: BorderSide(
+                        color: Theme.of(context).primaryColor,
+                        width: 2,
+                      ),
+                    ),
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.content_paste_outlined, size: 20),
+                      onPressed: () async {
+                        final data = await Clipboard.getData(
+                          Clipboard.kTextPlain,
+                        );
+                        if (data?.text != null) {
+                          _urlController.text = data!.text!;
+                          _convert();
+                        }
+                      },
+                    ),
+                  ),
+                  onChanged: (_) => _convert(),
+                ),
+
+                const SizedBox(height: 40),
+
+                // 转换结果展示
+                if (_convertedUrl.isNotEmpty) ...[
+                  const Text(
+                    '转换结果',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF202124),
+                      letterSpacing: 0.25,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // 代码块样式的链接显示
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F3F4),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: SelectableText(
+                      _convertedUrl,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 13,
+                        color: Color(0xFF1967D2),
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  // 右对齐的动作按钮栏
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: _convertedUrl));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('已复制到剪贴板'),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.copy_outlined, size: 18),
+                        label: const Text('复制'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF5F6368),
+                          side: const BorderSide(color: Color(0xFFDADCE0)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      ElevatedButton.icon(
+                        onPressed: _openInBrowser,
+                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                        label: const Text('访问'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Theme.of(context).primaryColor,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ] else ...[
+                  // 未输入时的占位
+                  Center(
+                    child: Column(
+                      children: [
+                        const SizedBox(height: 40),
+                        Icon(
+                          Icons.link_off_outlined,
+                          size: 48,
+                          color: Colors.grey[200],
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          '在上方粘贴链接以开始转换',
+                          style: TextStyle(
+                            color: Colors.grey[400],
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 60),
+              ],
+            ),
           ),
         ),
       ),

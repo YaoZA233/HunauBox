@@ -432,6 +432,10 @@ void main() {
         300,
         scrollable: find.byType(Scrollable).first,
       );
+      await Scrollable.ensureVisible(
+        tester.element(find.text('手动选择天气城市')),
+        alignment: .4,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('手动选择天气城市'));
       await tester.pumpAndSettle();

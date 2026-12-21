@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../widgets/top_fade_scroll_view.dart';
 import '../services/balance_insights_service.dart';
 
 class BalanceAlertPage extends StatefulWidget {
@@ -148,70 +149,79 @@ class _BalanceAlertPageState extends State<BalanceAlertPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('校园卡余额预警')),
-    body: _loading
-        ? const Center(child: CircularProgressIndicator())
-        : _loadError != null
-        ? Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.error_outline_rounded,
-                  size: 40,
-                  color: Theme.of(context).colorScheme.error,
-                ),
-                const SizedBox(height: 12),
-                Text(_loadError!, textAlign: TextAlign.center),
-                TextButton.icon(
-                  onPressed: _load,
-                  icon: const Icon(Icons.refresh_rounded),
-                  label: const Text('重试'),
-                ),
-              ],
-            ),
-          )
-        : _user == null
-        ? const Center(child: Text('请先登录校园账号'))
-        : ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              SwitchListTile(
-                title: const Text('开启余额预警'),
-                subtitle: const Text('打开概览或刷新校园卡时检查，不会在后台自动查询'),
-                value: _enabled,
-                onChanged: _saving ? null : _save,
-              ),
-              Row(
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(title: const Text('校园卡余额预警')),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _loadError != null
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _threshold,
-                      readOnly: _saving,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: '预警额度（元）',
-                        helperText: '余额小于或等于该额度时提醒',
-                      ),
-                    ),
+                  Icon(
+                    Icons.error_outline_rounded,
+                    size: 40,
+                    color: Theme.of(context).colorScheme.error,
                   ),
-                  const SizedBox(width: 12),
-                  FilledButton(
-                    onPressed: _saving ? null : () => _save(_enabled),
-                    child: _saving
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('保存'),
+                  const SizedBox(height: 12),
+                  Text(_loadError!, textAlign: TextAlign.center),
+                  TextButton.icon(
+                    onPressed: _load,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('重试'),
                   ),
                 ],
               ),
-            ],
-          ),
-  );
+            )
+          : _user == null
+          ? const Center(child: Text('请先登录校园账号'))
+          : TopFadeScrollView(
+              topInset: topInset,
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(16, topInset + 8, 16, 16),
+                children: [
+                  SwitchListTile(
+                    title: const Text('开启余额预警'),
+                    subtitle: const Text('打开概览或刷新校园卡时检查，不会在后台自动查询'),
+                    value: _enabled,
+                    onChanged: _saving ? null : _save,
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _threshold,
+                          readOnly: _saving,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: '预警额度（元）',
+                            helperText: '余额小于或等于该额度时提醒',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      FilledButton(
+                        onPressed: _saving ? null : () => _save(_enabled),
+                        child: _saving
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Text('保存'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
 }

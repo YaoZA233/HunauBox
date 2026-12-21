@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/weather.dart';
 import '../providers/weather_provider.dart';
 import '../services/weather_service.dart';
+import '../widgets/top_fade_scroll_view.dart';
 import '../widgets/weather_widgets.dart';
 import '../widgets/campus_progress_bar.dart';
 
@@ -89,7 +90,9 @@ class WeatherSettingsPage extends ConsumerWidget {
     final settings = state.settings;
     final colors = Theme.of(context).colorScheme;
     final controller = ref.read(weatherProvider.notifier);
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text('天气与位置'),
         actions: [
@@ -102,190 +105,202 @@ class WeatherSettingsPage extends ConsumerWidget {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  WeatherSummary(state: state),
-                  if (state.loading) ...[
-                    const SizedBox(height: 12),
-                    const CampusProgressBar(value: null),
-                  ],
-                  if (state.failure != null) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      state.failure!.message,
-                      style: TextStyle(color: colors.error),
-                    ),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        TextButton(
-                          onPressed: state.loading
-                              ? null
-                              : () =>
-                                    controller.refresh(requestPermission: true),
-                          child: const Text('重试'),
-                        ),
-                        TextButton(
-                          onPressed: () => _chooseCity(context, ref),
-                          child: const Text('手动选择城市'),
-                        ),
-                        if (state.failure!.kind ==
-                            WeatherFailureKind.permissionForever)
+      body: TopFadeScrollView(
+        topInset: topInset,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(16, topInset + 8, 16, 16),
+          children: [
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    WeatherSummary(state: state),
+                    if (state.loading) ...[
+                      const SizedBox(height: 12),
+                      const CampusProgressBar(value: null),
+                    ],
+                    if (state.failure != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        state.failure!.message,
+                        style: TextStyle(color: colors.error),
+                      ),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
                           TextButton(
-                            onPressed: () =>
-                                _openPermissionSettings(context, ref, true),
-                            child: const Text('应用权限设置'),
+                            onPressed: state.loading
+                                ? null
+                                : () => controller.refresh(
+                                    requestPermission: true,
+                                  ),
+                            child: const Text('重试'),
                           ),
-                        if (state.failure!.kind ==
-                            WeatherFailureKind.locationDisabled)
                           TextButton(
-                            onPressed: () =>
-                                _openPermissionSettings(context, ref, false),
-                            child: const Text('开启系统定位'),
+                            onPressed: () => _chooseCity(context, ref),
+                            child: const Text('手动选择城市'),
                           ),
-                      ],
-                    ),
+                          if (state.failure!.kind ==
+                              WeatherFailureKind.permissionForever)
+                            TextButton(
+                              onPressed: () =>
+                                  _openPermissionSettings(context, ref, true),
+                              child: const Text('应用权限设置'),
+                            ),
+                          if (state.failure!.kind ==
+                              WeatherFailureKind.locationDisabled)
+                            TextButton(
+                              onPressed: () =>
+                                  _openPermissionSettings(context, ref, false),
+                              child: const Text('开启系统定位'),
+                            ),
+                        ],
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 16),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('启用天气'),
-            subtitle: const Text('获取所选位置的当前天气与今日气温'),
-            value: settings.enabled,
-            onChanged: (enabled) =>
-                _save(context, ref, settings.copyWith(enabled: enabled)),
-          ),
-          const Divider(height: 24),
-          Text('天气位置', style: Theme.of(context).textTheme.titleMedium),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('使用设备当前位置'),
-            subtitle: const Text('仅在前台刷新时定位；手动城市无需定位权限'),
-            value: settings.useDeviceLocation,
-            onChanged: !settings.enabled
-                ? null
-                : (automatic) async {
-                    if (!automatic && settings.manualLocation == null) {
-                      await _chooseCity(context, ref);
-                      return;
-                    }
-                    await _save(
-                      context,
-                      ref,
-                      settings.copyWith(useDeviceLocation: automatic),
-                    );
-                  },
-          ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.location_city_outlined),
-            title: const Text('手动选择天气城市'),
-            subtitle: Text(
-              settings.manualLocation?.description ?? '搜索城市名称或拼音，例如长沙、Changsha',
+            const SizedBox(height: 16),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('启用天气'),
+              subtitle: const Text('获取所选位置的当前天气与今日气温'),
+              value: settings.enabled,
+              onChanged: (enabled) =>
+                  _save(context, ref, settings.copyWith(enabled: enabled)),
             ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => _chooseCity(context, ref),
-          ),
-          if (settings.enabled && settings.useDeviceLocation)
-            OutlinedButton.icon(
-              onPressed: state.loading
+            const Divider(height: 24),
+            Text('天气位置', style: Theme.of(context).textTheme.titleMedium),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('使用设备当前位置'),
+              subtitle: const Text('仅在前台刷新时定位；手动城市无需定位权限'),
+              value: settings.useDeviceLocation,
+              onChanged: !settings.enabled
                   ? null
-                  : () => controller.refresh(requestPermission: true),
-              icon: const Icon(Icons.my_location_rounded),
-              label: const Text('重新定位并刷新'),
+                  : (automatic) async {
+                      if (!automatic && settings.manualLocation == null) {
+                        await _chooseCity(context, ref);
+                        return;
+                      }
+                      await _save(
+                        context,
+                        ref,
+                        settings.copyWith(useDeviceLocation: automatic),
+                      );
+                    },
             ),
-          const Divider(height: 32),
-          Text('显示与刷新', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final unit in TemperatureUnit.values)
-                ChoiceChip(
-                  label: Text(
-                    unit == TemperatureUnit.celsius ? '摄氏度 °C' : '华氏度 °F',
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.location_city_outlined),
+              title: const Text('手动选择天气城市'),
+              subtitle: Text(
+                settings.manualLocation?.description ??
+                    '搜索城市名称或拼音，例如长沙、Changsha',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => _chooseCity(context, ref),
+            ),
+            if (settings.enabled && settings.useDeviceLocation)
+              OutlinedButton.icon(
+                onPressed: state.loading
+                    ? null
+                    : () => controller.refresh(requestPermission: true),
+                icon: const Icon(Icons.my_location_rounded),
+                label: const Text('重新定位并刷新'),
+              ),
+            const Divider(height: 32),
+            Text('显示与刷新', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final unit in TemperatureUnit.values)
+                  ChoiceChip(
+                    label: Text(
+                      unit == TemperatureUnit.celsius ? '摄氏度 °C' : '华氏度 °F',
+                    ),
+                    selected: settings.unit == unit,
+                    onSelected: (_) =>
+                        _save(context, ref, settings.copyWith(unit: unit)),
                   ),
-                  selected: settings.unit == unit,
-                  onSelected: (_) =>
-                      _save(context, ref, settings.copyWith(unit: unit)),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('左侧导航栏天气'),
-            subtitle: const Text('在电量下方显示天气图标、气温和天气状态'),
-            value: settings.showInRail,
-            onChanged: (value) =>
-                _save(context, ref, settings.copyWith(showInRail: value)),
-          ),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('首页天气问候'),
-            subtitle: const Text('有较新天气时显示“今天晴／雨／阴”等问候'),
-            value: settings.weatherGreeting,
-            onChanged: (value) =>
-                _save(context, ref, settings.copyWith(weatherGreeting: value)),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<int>(
-            key: ValueKey(settings.refreshMinutes),
-            initialValue: settings.refreshMinutes,
-            decoration: const InputDecoration(labelText: '前台自动刷新间隔'),
-            items: [
-              for (final minutes in [15, 30, 60])
-                DropdownMenuItem(value: minutes, child: Text('$minutes 分钟')),
-            ],
-            onChanged: (minutes) {
-              if (minutes != null) {
-                _save(context, ref, settings.copyWith(refreshMinutes: minutes));
-              }
-            },
-          ),
-          const SizedBox(height: 16),
-          Text(
-            '天气缓存最多保留 6 小时，超过 90 分钟会标记待刷新，并停止用于首页天气问候。后台不持续定位。',
-            style: TextStyle(color: colors.onSurfaceVariant),
-          ),
-          const SizedBox(height: 20),
-          TextButton(
-            onPressed: () async {
-              try {
-                if (!await launchUrl(
-                  Uri.parse('https://open-meteo.com/'),
-                  mode: LaunchMode.externalApplication,
-                )) {
-                  throw StateError('not opened');
-                }
-              } catch (_) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('天气来源：open-meteo.com')),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('左侧导航栏天气'),
+              subtitle: const Text('在电量下方显示天气图标、气温和天气状态'),
+              value: settings.showInRail,
+              onChanged: (value) =>
+                  _save(context, ref, settings.copyWith(showInRail: value)),
+            ),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('首页天气问候'),
+              subtitle: const Text('有较新天气时显示“今天晴／雨／阴”等问候'),
+              value: settings.weatherGreeting,
+              onChanged: (value) => _save(
+                context,
+                ref,
+                settings.copyWith(weatherGreeting: value),
+              ),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<int>(
+              key: ValueKey(settings.refreshMinutes),
+              initialValue: settings.refreshMinutes,
+              decoration: const InputDecoration(labelText: '前台自动刷新间隔'),
+              items: [
+                for (final minutes in [15, 30, 60])
+                  DropdownMenuItem(value: minutes, child: Text('$minutes 分钟')),
+              ],
+              onChanged: (minutes) {
+                if (minutes != null) {
+                  _save(
+                    context,
+                    ref,
+                    settings.copyWith(refreshMinutes: minutes),
                   );
                 }
-              }
-            },
-            child: const Text('天气数据：Open-Meteo · CC BY 4.0'),
-          ),
-          const Text(
-            '城市数据：GeoNames（通过 Open-Meteo）',
-            textAlign: TextAlign.center,
-          ),
-        ],
+              },
+            ),
+            const SizedBox(height: 16),
+            Text(
+              '天气缓存最多保留 6 小时，超过 90 分钟会标记待刷新，并停止用于首页天气问候。后台不持续定位。',
+              style: TextStyle(color: colors.onSurfaceVariant),
+            ),
+            const SizedBox(height: 20),
+            TextButton(
+              onPressed: () async {
+                try {
+                  if (!await launchUrl(
+                    Uri.parse('https://open-meteo.com/'),
+                    mode: LaunchMode.externalApplication,
+                  )) {
+                    throw StateError('not opened');
+                  }
+                } catch (_) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('天气来源：open-meteo.com')),
+                    );
+                  }
+                }
+              },
+              child: const Text('天气数据：Open-Meteo · CC BY 4.0'),
+            ),
+            const Text(
+              '城市数据：GeoNames（通过 Open-Meteo）',
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
       ),
     );
   }

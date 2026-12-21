@@ -1624,6 +1624,7 @@ class _MetricCard extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
 
     return AppCard(
+      backgroundMaterial: true,
       onTap: onTap,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
@@ -1711,6 +1712,7 @@ class _CompactCard extends StatelessWidget {
         builder: (context, constraints) {
           final tight = constraints.maxWidth < 140;
           return AppCard(
+            backgroundMaterial: true,
             onTap: onTap,
             padding: EdgeInsets.all(tight ? AppSpacing.sm : AppSpacing.md),
             child: LayoutBuilder(
@@ -1810,6 +1812,7 @@ class _UpcomingHomeworkCard extends StatelessWidget {
         !homework.endTime!.isBefore(DateTime.now());
 
     return AppCard(
+      backgroundMaterial: true,
       onTap: onTap,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
@@ -1890,6 +1893,7 @@ class _UpcomingExamCard extends StatelessWidget {
         : details.join(' · ');
 
     return AppCard(
+      backgroundMaterial: true,
       onTap: onTap,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
@@ -1977,6 +1981,7 @@ class _BalanceItemCard extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
 
     return AppCard(
+      backgroundMaterial: true,
       onTap: onTap,
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(

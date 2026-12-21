@@ -144,7 +144,7 @@ class _SmartHunanAgriAppState extends ConsumerState<SmartHunanAgriApp> {
             ),
             ColoredBox(
               color: (isDark ? Colors.black : Colors.white).withValues(
-                alpha: isDark ? 0.24 : 0.14,
+                alpha: isDark ? 0.14 : 0.08,
               ),
             ),
             child,

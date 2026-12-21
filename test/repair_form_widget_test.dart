@@ -7,6 +7,7 @@ import 'package:smart_hunan_agri/pages/repair_page.dart';
 
 class FakeRepairService extends Fake implements RepairGateway {
   int lists = 0, submissions = 0;
+  final requestedTabs = <(bool, bool)>[];
   final release = Completer<void>();
   @override
   Future<List<RepairOrder>> fetchOrders({
@@ -16,6 +17,7 @@ class FakeRepairService extends Fake implements RepairGateway {
     int pageSize = 10,
   }) async {
     lists++;
+    requestedTabs.add((ongoing, isDraft));
     return [];
   }
 
@@ -77,6 +79,19 @@ class FakeRepairService extends Fake implements RepairGateway {
 }
 
 void main() {
+  testWidgets('空工单可直接切换已完成和草稿，不必重新进入页面', (tester) async {
+    final service = FakeRepairService();
+    await tester.pumpWidget(MaterialApp(home: RepairPage(service: service)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('已完成'));
+    await tester.pumpAndSettle();
+    expect(find.text('暂无已完成工单'), findsOneWidget);
+    await tester.tap(find.text('草稿'));
+    await tester.pumpAndSettle();
+    expect(find.text('暂无保存的草稿'), findsOneWidget);
+    expect(service.requestedTabs.last.$2, isTrue);
+    expect(find.text('新建报修'), findsOneWidget);
+  });
   testWidgets('按学校字段渲染和校验，选择使用编号，提交后自动刷新列表且防重复', (tester) async {
     final service = FakeRepairService();
     await tester.pumpWidget(MaterialApp(home: RepairPage(service: service)));

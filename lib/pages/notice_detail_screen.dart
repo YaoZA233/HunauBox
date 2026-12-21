@@ -4,6 +4,7 @@ import '../providers/campus_api_provider.dart';
 import '../providers/notice_provider.dart';
 import '../services/app_logger.dart';
 import '../widgets/campus_loading_mark.dart';
+import '../widgets/top_fade_scroll_view.dart';
 
 class NoticeDetailScreen extends ConsumerStatefulWidget {
   final String noticeId;
@@ -63,13 +64,15 @@ class _NoticeDetailScreenState extends ConsumerState<NoticeDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(title: const Text('通知详情'), elevation: 0),
-      body: _buildBody(),
+      body: _buildBody(topInset),
     );
   }
 
-  Widget _buildBody() {
+  Widget _buildBody(double topInset) {
     if (_isLoading) {
       return const Center(child: CampusLoadingMark(size: 36));
     }
@@ -104,68 +107,71 @@ class _NoticeDetailScreenState extends ConsumerState<NoticeDetailScreen> {
     final String rawContent = _detailData!['content'] ?? '';
     final String cleanText = rawContent.replaceAll('\r', '\n');
 
-    return SingleChildScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              letterSpacing: -0.5,
-              height: 1.3,
+    return TopFadeScrollView(
+      topInset: topInset,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(20, topInset + 24, 20, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                letterSpacing: -0.5,
+                height: 1.3,
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
+            const SizedBox(height: 16),
 
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 12,
-                backgroundColor: Theme.of(
-                  context,
-                ).primaryColor.withValues(alpha: 0.1),
-                child: Icon(
-                  Icons.person,
-                  size: 14,
-                  color: Theme.of(context).primaryColor,
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 12,
+                  backgroundColor: Theme.of(
+                    context,
+                  ).primaryColor.withValues(alpha: 0.1),
+                  child: Icon(
+                    Icons.person,
+                    size: 14,
+                    color: Theme.of(context).primaryColor,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                sender,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w500,
-                  fontSize: 13,
+                const SizedBox(width: 8),
+                Text(
+                  sender,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w500,
+                    fontSize: 13,
+                  ),
                 ),
-              ),
-              const Spacer(),
-              Text(
-                time,
-                style: TextStyle(color: Colors.grey[600], fontSize: 13),
-              ),
-            ],
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 20),
-            child: Divider(thickness: 1, height: 1),
-          ),
-
-          Text(
-            cleanText.trim(),
-            style: TextStyle(
-              fontSize: 17,
-              height: 1.7,
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? Colors.white70
-                  : const Color(0xFF2C3E50),
+                const Spacer(),
+                Text(
+                  time,
+                  style: TextStyle(color: Colors.grey[600], fontSize: 13),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 40),
-        ],
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Divider(thickness: 1, height: 1),
+            ),
+
+            Text(
+              cleanText.trim(),
+              style: TextStyle(
+                fontSize: 17,
+                height: 1.7,
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Colors.white70
+                    : const Color(0xFF2C3E50),
+              ),
+            ),
+            const SizedBox(height: 40),
+          ],
+        ),
       ),
     );
   }

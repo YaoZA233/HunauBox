@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
+import '../widgets/top_fade_scroll_view.dart';
 import '../widgets/campus_loading_mark.dart';
 import '../widgets/campus_progress_bar.dart';
 import 'package:image_picker/image_picker.dart';
@@ -73,10 +74,7 @@ class _LeaveApplyPageState extends State<LeaveApplyPage> {
       if (!mounted) return;
       final types = results[0] as List<LeaveDictItem>;
       if (types.isEmpty) {
-        throw const CampusException(
-          '学校未返回请假类型，请重试',
-          code: 'empty_types',
-        );
+        throw const CampusException('学校未返回请假类型，请重试', code: 'empty_types');
       }
       setState(() {
         _types = types;
@@ -154,10 +152,7 @@ class _LeaveApplyPageState extends State<LeaveApplyPage> {
       );
       if (!mounted || version != _calculationVersion) return;
       if (result.days < 0 || result.hours < 0 || result.hours > 23) {
-        throw const CampusException(
-          '学校返回的请假时长异常',
-          code: 'invalid_duration',
-        );
+        throw const CampusException('学校返回的请假时长异常', code: 'invalid_duration');
       }
       setState(() => _duration = result);
     } catch (e) {
@@ -293,210 +288,231 @@ class _LeaveApplyPageState extends State<LeaveApplyPage> {
   );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('申请请假')),
-    body: _loading
-        ? const Center(child: CampusLoadingMark(size: 36))
-        : _loadError != null
-        ? Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(_loadError!),
-                  const SizedBox(height: 16),
-                  FilledButton(onPressed: _load, child: const Text('重新加载')),
-                ],
-              ),
-            ),
-          )
-        : Form(
-            key: _form,
-            child: AbsorbPointer(
-              absorbing: _busy,
-              child: ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  Text('请假信息', style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 16),
-                  DropdownButtonFormField<LeaveDictItem>(
-                    key: ValueKey(_type?.id),
-                    initialValue: _type,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: '请假类型 *'),
-                    items: _types
-                        .map(
-                          (t) =>
-                              DropdownMenuItem(value: t, child: Text(t.name)),
-                        )
-                        .toList(),
-                    onChanged: (v) => setState(() => _type = v),
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(title: const Text('申请请假')),
+      body: _loading
+          ? Padding(
+              padding: EdgeInsets.only(top: topInset),
+              child: const Center(child: CampusLoadingMark(size: 36)),
+            )
+          : _loadError != null
+          ? Padding(
+              padding: EdgeInsets.only(top: topInset),
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_loadError!),
+                      const SizedBox(height: 16),
+                      FilledButton(onPressed: _load, child: const Text('重新加载')),
+                    ],
                   ),
-                  const SizedBox(height: 16),
-                  for (final isStart in [true, false])
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: TextFormField(
-                        key: ValueKey(
-                          '${isStart ? 'start' : 'end'}-${isStart ? _start : _end}',
-                        ),
-                        readOnly: true,
-                        initialValue: (isStart ? _start : _end) == null
-                            ? ''
-                            : LeaveApplication.formatTime(
-                                (isStart ? _start : _end)!,
+                ),
+              ),
+            )
+          : TopFadeScrollView(
+              topInset: topInset,
+              child: Form(
+                key: _form,
+                child: AbsorbPointer(
+                  absorbing: _busy,
+                  child: ListView(
+                    padding: EdgeInsets.fromLTRB(20, topInset + 20, 20, 20),
+                    children: [
+                      Text(
+                        '请假信息',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<LeaveDictItem>(
+                        key: ValueKey(_type?.id),
+                        initialValue: _type,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: '请假类型 *'),
+                        items: _types
+                            .map(
+                              (t) => DropdownMenuItem(
+                                value: t,
+                                child: Text(t.name),
                               ),
-                        decoration: InputDecoration(
-                          labelText: '${isStart ? '开始' : '结束'}时间 *',
-                          suffixIcon: const Icon(Icons.calendar_month_outlined),
+                            )
+                            .toList(),
+                        onChanged: (v) => setState(() => _type = v),
+                      ),
+                      const SizedBox(height: 16),
+                      for (final isStart in [true, false])
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: TextFormField(
+                            key: ValueKey(
+                              '${isStart ? 'start' : 'end'}-${isStart ? _start : _end}',
+                            ),
+                            readOnly: true,
+                            initialValue: (isStart ? _start : _end) == null
+                                ? ''
+                                : LeaveApplication.formatTime(
+                                    (isStart ? _start : _end)!,
+                                  ),
+                            decoration: InputDecoration(
+                              labelText: '${isStart ? '开始' : '结束'}时间 *',
+                              suffixIcon: const Icon(
+                                Icons.calendar_month_outlined,
+                              ),
+                            ),
+                            onTap: () => _pick(isStart),
+                            validator: (v) =>
+                                (v ?? '').isEmpty ? '请选择时间' : null,
+                          ),
                         ),
-                        onTap: () => _pick(isStart),
-                        validator: (v) => (v ?? '').isEmpty ? '请选择时间' : null,
+                      if (_calculating) const CampusProgressBar(value: null),
+                      if (_duration != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: Text(
+                            '请假时长：${(_duration!.days == 0 && _duration!.hours == 0) ? '不足1小时' : '${_duration!.days > 0 ? '${_duration!.days}天' : ''}${_duration!.hours > 0 ? '${_duration!.hours}小时' : ''}'}',
+                          ),
+                        ),
+                      if (_durationError != null)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(_durationError!),
+                          trailing: TextButton(
+                            onPressed: _calculate,
+                            child: const Text('重新计算'),
+                          ),
+                        ),
+                      _text('请假事由', _reason, required: true, lines: 3),
+                      _text('紧急联系人', _contact, required: true),
+                      _text('紧急联系人电话', _phone, required: true, phone: true),
+                      _text('同行人员', _companions),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('是否离校'),
+                        value: _leaveSchool,
+                        onChanged: (v) => setState(() => _leaveSchool = v),
                       ),
-                    ),
-                  if (_calculating) const CampusProgressBar(value: null),
-                  if (_duration != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: Text(
-                        '请假时长：${(_duration!.days == 0 && _duration!.hours == 0) ? '不足1小时' : '${_duration!.days > 0 ? '${_duration!.days}天' : ''}${_duration!.hours > 0 ? '${_duration!.hours}小时' : ''}'}',
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('是否返宿'),
+                        value: _backDorm,
+                        onChanged: (v) => setState(() => _backDorm = v),
                       ),
-                    ),
-                  if (_durationError != null)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(_durationError!),
-                      trailing: TextButton(
-                        onPressed: _calculate,
-                        child: const Text('重新计算'),
+                      if (_leaveSchool) ...[
+                        const SizedBox(height: 16),
+                        _region(
+                          '省份',
+                          _regions,
+                          _province,
+                          (v) => setState(() {
+                            _province = v;
+                            _city = null;
+                            _county = null;
+                          }),
+                        ),
+                        if (_province != null && _province!.children.isNotEmpty)
+                          _region(
+                            '城市',
+                            _province!.children,
+                            _city,
+                            (v) => setState(() {
+                              _city = v;
+                              _county = null;
+                            }),
+                          ),
+                        if (_city != null && _city!.children.isNotEmpty)
+                          _region(
+                            '区县',
+                            _city!.children,
+                            _county,
+                            (v) => setState(() => _county = v),
+                          ),
+                        _text('离校详细地址', _address, required: true),
+                        _text('离校备注', _remark, required: true, lines: 2),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('是否出市'),
+                          value: _outCity,
+                          onChanged: _outProvince
+                              ? null
+                              : (v) => setState(() => _outCity = v),
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('是否出省'),
+                          value: _outProvince,
+                          onChanged: (v) => setState(() {
+                            _outProvince = v;
+                            if (v) _outCity = true;
+                          }),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                      Text(
+                        '证明附件（选填）',
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
-                    ),
-                  _text('请假事由', _reason, required: true, lines: 3),
-                  _text('紧急联系人', _contact, required: true),
-                  _text('紧急联系人电话', _phone, required: true, phone: true),
-                  _text('同行人员', _companions),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('是否离校'),
-                    value: _leaveSchool,
-                    onChanged: (v) => setState(() => _leaveSchool = v),
+                      if (_attachment != null) ...[
+                        const SizedBox(height: 10),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Image.file(
+                            File(_attachment!.path),
+                            height: 160,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) =>
+                                const Text('图片无法预览，可移除后重新选择'),
+                          ),
+                        ),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            _attachment!.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: IconButton(
+                            tooltip: '移除附件',
+                            onPressed: () => setState(() => _attachment = null),
+                            icon: const Icon(Icons.close),
+                          ),
+                        ),
+                      ],
+                      OutlinedButton.icon(
+                        onPressed: _pickingImage ? null : _pickAttachment,
+                        icon: const Icon(Icons.attach_file),
+                        label: Text(
+                          _pickingImage
+                              ? '正在读取…'
+                              : _attachment == null
+                              ? '选择图片'
+                              : '更换图片',
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      FilledButton.icon(
+                        onPressed: _busy || _calculating || _pickingImage
+                            ? null
+                            : _submit,
+                        icon: _busy
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CampusLoadingMark(size: 16),
+                              )
+                            : const Icon(Icons.check),
+                        label: Text(_busy ? '正在提交…' : '提交申请'),
+                      ),
+                      const SizedBox(height: 24),
+                    ],
                   ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('是否返宿'),
-                    value: _backDorm,
-                    onChanged: (v) => setState(() => _backDorm = v),
-                  ),
-                  if (_leaveSchool) ...[
-                    const SizedBox(height: 16),
-                    _region(
-                      '省份',
-                      _regions,
-                      _province,
-                      (v) => setState(() {
-                        _province = v;
-                        _city = null;
-                        _county = null;
-                      }),
-                    ),
-                    if (_province != null && _province!.children.isNotEmpty)
-                      _region(
-                        '城市',
-                        _province!.children,
-                        _city,
-                        (v) => setState(() {
-                          _city = v;
-                          _county = null;
-                        }),
-                      ),
-                    if (_city != null && _city!.children.isNotEmpty)
-                      _region(
-                        '区县',
-                        _city!.children,
-                        _county,
-                        (v) => setState(() => _county = v),
-                      ),
-                    _text('离校详细地址', _address, required: true),
-                    _text('离校备注', _remark, required: true, lines: 2),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('是否出市'),
-                      value: _outCity,
-                      onChanged: _outProvince
-                          ? null
-                          : (v) => setState(() => _outCity = v),
-                    ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('是否出省'),
-                      value: _outProvince,
-                      onChanged: (v) => setState(() {
-                        _outProvince = v;
-                        if (v) _outCity = true;
-                      }),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  Text(
-                    '证明附件（选填）',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  if (_attachment != null) ...[
-                    const SizedBox(height: 10),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.file(
-                        File(_attachment!.path),
-                        height: 160,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) =>
-                            const Text('图片无法预览，可移除后重新选择'),
-                      ),
-                    ),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        _attachment!.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: IconButton(
-                        tooltip: '移除附件',
-                        onPressed: () => setState(() => _attachment = null),
-                        icon: const Icon(Icons.close),
-                      ),
-                    ),
-                  ],
-                  OutlinedButton.icon(
-                    onPressed: _pickingImage ? null : _pickAttachment,
-                    icon: const Icon(Icons.attach_file),
-                    label: Text(
-                      _pickingImage
-                          ? '正在读取…'
-                          : _attachment == null
-                          ? '选择图片'
-                          : '更换图片',
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  FilledButton.icon(
-                    onPressed: _busy || _calculating || _pickingImage
-                        ? null
-                        : _submit,
-                    icon: _busy
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CampusLoadingMark(size: 16),
-                          )
-                        : const Icon(Icons.check),
-                    label: Text(_busy ? '正在提交…' : '提交申请'),
-                  ),
-                  const SizedBox(height: 24),
-                ],
+                ),
               ),
             ),
-          ),
-  );
+    );
+  }
 }

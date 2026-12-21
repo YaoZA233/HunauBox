@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/campus_api_provider.dart';
+import '../widgets/top_fade_scroll_view.dart';
 import '../widgets/app_ui_kit.dart';
 import '../widgets/campus_loading_mark.dart';
 
@@ -164,7 +165,9 @@ class _LibraryBorrowingPageState extends ConsumerState<LibraryBorrowingPage> {
       if (dueB == null) return -1;
       return dueA.daysRemaining.compareTo(dueB.daysRemaining);
     });
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text('我的借阅'),
         actions: [
@@ -175,52 +178,55 @@ class _LibraryBorrowingPageState extends ConsumerState<LibraryBorrowingPage> {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: _loading && status == null
-            ? const Center(child: CampusLoadingMark(size: 38))
-            : _error != null && status == null
-            ? _statusMessage(
-                Icons.error_outline_rounded,
-                _error!,
-                TextButton.icon(
-                  onPressed: _load,
-                  icon: const Icon(Icons.refresh_rounded),
-                  label: const Text('重试'),
-                ),
-              )
-            : status == null || records.isEmpty
-            ? _statusMessage(
-                Icons.menu_book_outlined,
-                status?.statusTitle.isNotEmpty == true
-                    ? status!.statusTitle
-                    : '当前没有借阅中的图书',
-              )
-            : ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-                children: [
-                  Text(
-                    status.statusTitle.isNotEmpty
-                        ? status.statusTitle
-                        : '当前借阅 ${status.totalCount} 本',
-                    style: Theme.of(context).textTheme.titleSmall,
+      body: TopFadeScrollView(
+        topInset: topInset,
+        child: RefreshIndicator(
+          onRefresh: _load,
+          child: _loading && status == null
+              ? const Center(child: CampusLoadingMark(size: 38))
+              : _error != null && status == null
+              ? _statusMessage(
+                  Icons.error_outline_rounded,
+                  _error!,
+                  TextButton.icon(
+                    onPressed: _load,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('重试'),
                   ),
-                  const SizedBox(height: 12),
-                  for (final record in records) ...[
-                    _BorrowRecordCard(
-                      record: record,
-                      isRenewing: _renewing.contains(
-                        record.barcode.isNotEmpty
-                            ? record.barcode
-                            : record.title,
-                      ),
-                      onRenew: () => _renew(record),
+                )
+              : status == null || records.isEmpty
+              ? _statusMessage(
+                  Icons.menu_book_outlined,
+                  status?.statusTitle.isNotEmpty == true
+                      ? status!.statusTitle
+                      : '当前没有借阅中的图书',
+                )
+              : ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(16, topInset + 12, 16, 28),
+                  children: [
+                    Text(
+                      status.statusTitle.isNotEmpty
+                          ? status.statusTitle
+                          : '当前借阅 ${status.totalCount} 本',
+                      style: Theme.of(context).textTheme.titleSmall,
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
+                    for (final record in records) ...[
+                      _BorrowRecordCard(
+                        record: record,
+                        isRenewing: _renewing.contains(
+                          record.barcode.isNotEmpty
+                              ? record.barcode
+                              : record.title,
+                        ),
+                        onRenew: () => _renew(record),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                   ],
-                ],
-              ),
+                ),
+        ),
       ),
     );
   }

@@ -5,6 +5,7 @@ import 'package:chilleast_core/chilleast_core.dart';
 import '../providers/score_provider.dart';
 import '../widgets/campus_loading_mark.dart';
 import '../widgets/campus_progress_bar.dart';
+import '../widgets/top_fade_scroll_view.dart';
 import 'score_analysis_page.dart';
 
 class ScorePage extends ConsumerWidget {
@@ -13,7 +14,11 @@ class ScorePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(scoreProvider);
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
+    final hasEmptyData =
+        !state.isLoading && state.errorMessage == null && state.scores.isEmpty;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text('成绩查询'),
         actions: [
@@ -33,27 +38,70 @@ class ScorePage extends ConsumerWidget {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          _SemesterBar(
-            state: state,
-            onChanged: (semester) =>
-                ref.read(scoreProvider.notifier).changeSemester(semester),
-          ),
-          if (state.scores.isNotEmpty) _Overview(scores: state.scores),
-          if (state.isLoading ||
-              state.errorMessage != null ||
-              state.cachedAt != null)
-            _DataStatus(state: state),
-          const Divider(height: 1),
-          Expanded(
-            child: _ScoreList(
-              state: state,
-              onRetry: () =>
-                  ref.read(scoreProvider.notifier).fetchInitialData(),
+      body: TopFadeScrollView(
+        topInset: topInset,
+        child: CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(0, topInset + 4, 0, 0),
+              sliver: SliverToBoxAdapter(
+                child: _SemesterBar(
+                  state: state,
+                  onChanged: (semester) =>
+                      ref.read(scoreProvider.notifier).changeSemester(semester),
+                ),
+              ),
             ),
-          ),
-        ],
+            if (state.scores.isNotEmpty)
+              SliverToBoxAdapter(child: _Overview(scores: state.scores)),
+            if (state.isLoading ||
+                state.errorMessage != null ||
+                state.cachedAt != null)
+              SliverToBoxAdapter(child: _DataStatus(state: state)),
+            const SliverToBoxAdapter(child: Divider(height: 1)),
+            if (state.isLoading && state.scores.isEmpty)
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(child: CampusLoadingMark(size: 36)),
+              )
+            else if (state.errorMessage != null && state.scores.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _ScoreError(
+                  onRetry: () =>
+                      ref.read(scoreProvider.notifier).fetchInitialData(),
+                ),
+              )
+            else if (hasEmptyData)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Text(
+                    '本学期暂无成绩数据',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              )
+            else ...[
+              if (state.isLoading)
+                const SliverToBoxAdapter(
+                  child: CampusProgressBar(value: null, minHeight: 2),
+                ),
+              SliverPadding(
+                padding: const EdgeInsets.only(bottom: 20),
+                sliver: SliverList.separated(
+                  itemCount: state.scores.length,
+                  separatorBuilder: (_, _) =>
+                      const Divider(height: 1, indent: 20, endIndent: 20),
+                  itemBuilder: (_, index) =>
+                      _ScoreRow(score: state.scores[index]),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -224,67 +272,31 @@ class _DataStatus extends StatelessWidget {
   }
 }
 
-class _ScoreList extends StatelessWidget {
-  const _ScoreList({required this.state, required this.onRetry});
-  final ScoreState state;
+class _ScoreError extends StatelessWidget {
+  const _ScoreError({required this.onRetry});
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) {
-    if (state.isLoading && state.scores.isEmpty) {
-      return const Center(child: CampusLoadingMark(size: 36));
-    }
-    if (state.errorMessage != null && state.scores.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.cloud_off_outlined,
-              size: 40,
-              color: Theme.of(context).colorScheme.error,
-            ),
-            const SizedBox(height: 12),
-            Text(state.errorMessage!, textAlign: TextAlign.center),
-            const SizedBox(height: 14),
-            FilledButton.tonalIcon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh_rounded),
-              label: const Text('重试'),
-            ),
-          ],
-        ),
-      );
-    }
-    if (state.scores.isEmpty) {
-      return Center(
-        child: Text(
-          '本学期暂无成绩数据',
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
-      );
-    }
-    return Stack(
+  Widget build(BuildContext context) => Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        ListView.separated(
-          padding: const EdgeInsets.only(top: 2, bottom: 20),
-          itemCount: state.scores.length,
-          separatorBuilder: (_, _) =>
-              const Divider(height: 1, indent: 20, endIndent: 20),
-          itemBuilder: (_, index) => _ScoreRow(score: state.scores[index]),
+        Icon(
+          Icons.cloud_off_outlined,
+          size: 40,
+          color: Theme.of(context).colorScheme.error,
         ),
-        if (state.isLoading)
-          const Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: CampusProgressBar(value: null, minHeight: 2),
-          ),
+        const SizedBox(height: 12),
+        const Text('成绩同步失败，请稍后重试'),
+        const SizedBox(height: 14),
+        FilledButton.tonalIcon(
+          onPressed: onRetry,
+          icon: const Icon(Icons.refresh_rounded),
+          label: const Text('重试'),
+        ),
       ],
-    );
-  }
+    ),
+  );
 }
 
 class _ScoreRow extends StatelessWidget {

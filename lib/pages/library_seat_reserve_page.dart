@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/campus_api_provider.dart';
 import 'library_reservation_status_page.dart';
 import 'library_seat_picker_page.dart';
+import '../widgets/top_fade_scroll_view.dart';
 import '../widgets/app_ui_kit.dart';
 import '../widgets/campus_loading_mark.dart';
 
@@ -367,7 +368,9 @@ class _LibrarySeatReservePageState
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text('图书馆座位预约'),
         actions: [
@@ -379,209 +382,223 @@ class _LibrarySeatReservePageState
         ],
       ),
       body: _loading
-          ? const Center(child: CampusLoadingMark(size: 38))
-          : RefreshIndicator(
-              onRefresh: _loadConfig,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
-                children: [
-                  AppCard(
-                    variant: AppCardVariant.filled,
-                    child: const Text('按时间和位置偏好匹配一个空闲座位。系统会先展示匹配结果，确认后才提交预约。'),
-                  ),
-                  const SizedBox(height: 14),
-                  _sectionTitle(context, '预约时间'),
-                  const SizedBox(height: 8),
-                  AppCard(
-                    child: Column(
-                      children: [
-                        _readOnlyField('预约日期', _day ?? '—'),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _timeDropdown(
-                                label: '开始时间',
-                                value: _startTime,
-                                values: _availableStartTimes,
-                                onChanged: (value) => _setStart(value),
+          ? Padding(
+              padding: EdgeInsets.only(top: topInset),
+              child: const Center(child: CampusLoadingMark(size: 38)),
+            )
+          : TopFadeScrollView(
+              topInset: topInset,
+              child: RefreshIndicator(
+                onRefresh: _loadConfig,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(16, topInset + 14, 16, 30),
+                  children: [
+                    AppCard(
+                      variant: AppCardVariant.filled,
+                      child: const Text(
+                        '按时间和位置偏好匹配一个空闲座位。系统会先展示匹配结果，确认后才提交预约。',
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    _sectionTitle(context, '预约时间'),
+                    const SizedBox(height: 8),
+                    AppCard(
+                      child: Column(
+                        children: [
+                          _readOnlyField('预约日期', _day ?? '—'),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _timeDropdown(
+                                  label: '开始时间',
+                                  value: _startTime,
+                                  values: _availableStartTimes,
+                                  onChanged: (value) => _setStart(value),
+                                ),
                               ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: _timeDropdown(
+                                  label: '结束时间',
+                                  value: _endTime,
+                                  values: _availableEndTimes,
+                                  onChanged: (value) => setState(() {
+                                    _endTime = value;
+                                    _match = null;
+                                  }),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    _sectionTitle(context, '位置偏好（可选）'),
+                    const SizedBox(height: 8),
+                    AppCard(
+                      child: Column(
+                        children: [
+                          _choiceDropdown(
+                            label: '图书馆区域',
+                            value: _building,
+                            values: _buildings,
+                            onChanged: _selectBuilding,
+                          ),
+                          const SizedBox(height: 12),
+                          _choiceDropdown(
+                            label: '楼层',
+                            value: _floor,
+                            values: _floors,
+                            loading: _loadingFloors,
+                            allowAny: true,
+                            onChanged: _selectFloor,
+                          ),
+                          const SizedBox(height: 12),
+                          _choiceDropdown(
+                            label: '阅览室',
+                            value: _room,
+                            values: _rooms,
+                            loading: _loadingRooms,
+                            allowAny: true,
+                            enabled: _floor != null,
+                            onChanged: (value) => setState(() {
+                              _room = value;
+                              _match = null;
+                            }),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_room != null) ...[
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: _openingSeatMap || _submitting
+                              ? null
+                              : _openSeatMap,
+                          icon: _openingSeatMap
+                              ? const SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.grid_view_rounded),
+                          label: Text(
+                            _openingSeatMap ? '正在加载座位图' : '查看座位图，自己选座',
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (_error case final error?) ...[
+                      const SizedBox(height: 12),
+                      Text(error, style: TextStyle(color: colors.error)),
+                    ],
+                    if (_match case final match?) ...[
+                      const SizedBox(height: 18),
+                      AppCard(
+                        variant: AppCardVariant.elevated,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.event_seat_rounded,
+                                  color: colors.primary,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  '匹配到空闲座位',
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.titleMedium,
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: _timeDropdown(
-                                label: '结束时间',
-                                value: _endTime,
-                                values: _availableEndTimes,
-                                onChanged: (value) => setState(() {
-                                  _endTime = value;
-                                  _match = null;
-                                }),
+                            const SizedBox(height: 14),
+                            Text(
+                              match.fullRoomName,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              '座位 ${match.seatNum} · ${match.formattedTimeRange}',
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '时长 ${match.duration} 小时 · ${match.formattedDate}',
+                            ),
+                            const SizedBox(height: 16),
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                onPressed: _submitting
+                                    ? null
+                                    : _submitReservation,
+                                icon: _submitting
+                                    ? const SizedBox.square(
+                                        dimension: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.check_rounded),
+                                label: Text(_submitting ? '正在提交' : '确认预约'),
                               ),
                             ),
                           ],
                         ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  _sectionTitle(context, '位置偏好（可选）'),
-                  const SizedBox(height: 8),
-                  AppCard(
-                    child: Column(
-                      children: [
-                        _choiceDropdown(
-                          label: '图书馆区域',
-                          value: _building,
-                          values: _buildings,
-                          onChanged: _selectBuilding,
-                        ),
-                        const SizedBox(height: 12),
-                        _choiceDropdown(
-                          label: '楼层',
-                          value: _floor,
-                          values: _floors,
-                          loading: _loadingFloors,
-                          allowAny: true,
-                          onChanged: _selectFloor,
-                        ),
-                        const SizedBox(height: 12),
-                        _choiceDropdown(
-                          label: '阅览室',
-                          value: _room,
-                          values: _rooms,
-                          loading: _loadingRooms,
-                          allowAny: true,
-                          enabled: _floor != null,
-                          onChanged: (value) => setState(() {
-                            _room = value;
-                            _match = null;
-                          }),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (_room != null) ...[
-                    const SizedBox(height: 10),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
                     SizedBox(
                       width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: _openingSeatMap || _submitting
+                      child: FilledButton.tonalIcon(
+                        onPressed:
+                            _matching ||
+                                _submitting ||
+                                _matchCooldown > 0 ||
+                                _loadingFloors ||
+                                _loadingRooms
                             ? null
-                            : _openSeatMap,
-                        icon: _openingSeatMap
+                            : _matchSeat,
+                        icon: _matching
                             ? const SizedBox.square(
                                 dimension: 18,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
                                 ),
                               )
-                            : const Icon(Icons.grid_view_rounded),
-                        label: Text(_openingSeatMap ? '正在加载座位图' : '查看座位图，自己选座'),
+                            : const Icon(Icons.auto_awesome_rounded),
+                        label: Text(
+                          _matching
+                              ? '正在匹配座位'
+                              : _matchCooldown > 0
+                              ? '重新匹配（$_matchCooldown）'
+                              : '匹配空闲座位',
+                        ),
                       ),
                     ),
-                  ],
-                  if (_error case final error?) ...[
-                    const SizedBox(height: 12),
-                    Text(error, style: TextStyle(color: colors.error)),
-                  ],
-                  if (_match case final match?) ...[
-                    const SizedBox(height: 18),
-                    AppCard(
-                      variant: AppCardVariant.elevated,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.event_seat_rounded,
-                                color: colors.primary,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                '匹配到空闲座位',
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-                          Text(
-                            match.fullRoomName,
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '座位 ${match.seatNum} · ${match.formattedTimeRange}',
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '时长 ${match.duration} 小时 · ${match.formattedDate}',
-                          ),
-                          const SizedBox(height: 16),
-                          SizedBox(
-                            width: double.infinity,
-                            child: FilledButton.icon(
-                              onPressed: _submitting
-                                  ? null
-                                  : _submitReservation,
-                              icon: _submitting
-                                  ? const SizedBox.square(
-                                      dimension: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Icon(Icons.check_rounded),
-                              label: Text(_submitting ? '正在提交' : '确认预约'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.tonalIcon(
-                      onPressed:
-                          _matching ||
-                              _submitting ||
-                              _matchCooldown > 0 ||
-                              _loadingFloors ||
-                              _loadingRooms
+                    const SizedBox(height: 4),
+                    TextButton.icon(
+                      onPressed: _submitting || _openingSeatMap
                           ? null
-                          : _matchSeat,
-                      icon: _matching
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.auto_awesome_rounded),
-                      label: Text(
-                        _matching
-                            ? '正在匹配座位'
-                            : _matchCooldown > 0
-                            ? '重新匹配（$_matchCooldown）'
-                            : '匹配空闲座位',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  TextButton.icon(
-                    onPressed: _submitting || _openingSeatMap
-                        ? null
-                        : () => Navigator.of(context).push<void>(
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  const LibraryReservationStatusPage(),
+                          : () => Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    const LibraryReservationStatusPage(),
+                              ),
                             ),
-                          ),
-                    icon: const Icon(Icons.event_available_rounded, size: 18),
-                    label: const Text('查看我的预约、签到或退座'),
-                  ),
-                ],
+                      icon: const Icon(Icons.event_available_rounded, size: 18),
+                      label: const Text('查看我的预约、签到或退座'),
+                    ),
+                  ],
+                ),
               ),
             ),
     );

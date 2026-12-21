@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/campus_api_provider.dart';
 import '../widgets/campus_loading_mark.dart';
+import '../widgets/campus_records_ui.dart';
+import '../widgets/top_fade_scroll_view.dart';
 import 'leave_apply_page.dart';
 export 'leave_apply_page.dart';
 
@@ -23,57 +25,94 @@ class _LeavePageState extends ConsumerState<LeavePage> {
     future = service.fetchList();
   }
 
+  Future<void> _refresh() async {
+    final request = service.fetchList();
+    setState(() => future = request);
+    try {
+      await request;
+    } catch (_) {
+      /* FutureBuilder shows the failure. */
+    }
+  }
+
+  Future<void> _apply() async {
+    final changed = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => LeaveApplyPage(service: service)),
+    );
+    if (changed == true && mounted) await _refresh();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
+    final bottom = MediaQuery.paddingOf(context).bottom;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
+        forceMaterialTransparency: true,
         title: const Text('请假申请'),
         actions: [
           IconButton(
-            onPressed: () => setState(() => future = service.fetchList()),
+            tooltip: '刷新',
+            onPressed: _refresh,
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          final changed = await Navigator.push<bool>(
-            context,
-            MaterialPageRoute(builder: (_) => LeaveApplyPage(service: service)),
-          );
-          if (changed == true && mounted) {
-            setState(() => future = service.fetchList());
-          }
-        },
-        icon: const Icon(Icons.edit_calendar_rounded),
-        label: const Text('申请请假'),
-      ),
       body: FutureBuilder<List<LeaveRecord>>(
         future: future,
-        builder: (context, s) {
-          if (s.connectionState == ConnectionState.waiting) {
-            return const Center(child: CampusLoadingMark(size: 36));
-          }
-          if (s.hasError) return Center(child: Text('加载失败：${s.error}'));
-          final list = s.data ?? <LeaveRecord>[];
+        builder: (context, snapshot) {
+          final records = snapshot.data ?? const <LeaveRecord>[];
+          final waiting = snapshot.connectionState == ConnectionState.waiting;
           return RefreshIndicator(
-            onRefresh: () async {
-              final request = service.fetchList();
-              setState(() => future = request);
-              await request;
-            },
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 100),
-              children: [
-                _banner(c),
-                const SizedBox(height: 18),
-                if (list.isEmpty)
-                  _empty(c)
-                else
-                  ...list.map((e) => _card(c, e)),
-              ],
+            edgeOffset: topInset,
+            onRefresh: _refresh,
+            child: TopFadeScrollView(
+              topInset: topInset,
+              fadeExtent: 20,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  topInset + 22,
+                  20,
+                  24 + bottom,
+                ),
+                children: [
+                  CampusRecordsHeading(
+                    title: '申请记录',
+                    caption: !waiting && !snapshot.hasError
+                        ? '${records.length} 条'
+                        : null,
+                    action: FilledButton.tonal(
+                      onPressed: _apply,
+                      child: const Text('申请请假'),
+                    ),
+                  ),
+                  if (waiting)
+                    const Padding(
+                      padding: EdgeInsets.all(28),
+                      child: Center(child: CampusLoadingMark(size: 28)),
+                    )
+                  else if (snapshot.hasError)
+                    CampusRecordsEmpty(
+                      title: '未能加载申请记录',
+                      description: '${snapshot.error}',
+                      action: TextButton(
+                        onPressed: _refresh,
+                        child: const Text('重新加载'),
+                      ),
+                    )
+                  else if (records.isEmpty)
+                    const CampusRecordsEmpty(
+                      title: '暂无请假记录',
+                      description: '提交后可在此查看审核进度。',
+                    )
+                  else
+                    for (final record in records) _record(record),
+                ],
+              ),
             ),
           );
         },
@@ -81,90 +120,23 @@ class _LeavePageState extends ConsumerState<LeavePage> {
     );
   }
 
-  Widget _banner(ColorScheme c) => Container(
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      color: c.primaryContainer,
-      borderRadius: BorderRadius.circular(22),
-    ),
-    child: Row(
-      children: [
-        Icon(
-          Icons.event_available_rounded,
-          size: 35,
-          color: c.onPrimaryContainer,
+  Widget _record(LeaveRecord record) => CampusRecordRow(
+    title: record.typeName.isEmpty ? '请假记录' : record.typeName,
+    metadata: [
+      '开始 · ${record.startTime}',
+      '结束 · ${record.endTime}',
+      record.reason,
+    ],
+    status: CampusRecordStatus(record.statusLabel),
+    onTap: () async {
+      final changed = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => LeaveDetailPage(record: record, service: service),
         ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '行程有变，提前报备',
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                  color: c.onPrimaryContainer,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '填写时间与事由，提交后可随时查看审核进度',
-                style: TextStyle(
-                  color: c.onPrimaryContainer.withValues(alpha: .78),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-  Widget _card(ColorScheme c, LeaveRecord e) => Card(
-    margin: const EdgeInsets.only(bottom: 10),
-    child: ListTile(
-      contentPadding: const EdgeInsets.all(14),
-      leading: CircleAvatar(
-        backgroundColor: c.primaryContainer,
-        child: Icon(Icons.event_note_rounded, color: c.onPrimaryContainer),
-      ),
-      title: Row(
-        children: [
-          Expanded(child: Text(e.typeName.isEmpty ? '请假申请' : e.typeName)),
-          Text(e.statusLabel, style: TextStyle(color: c.primary, fontSize: 12)),
-        ],
-      ),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(
-          '${e.startTime}  至  ${e.endTime}\n${e.reason}',
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
-      onTap: () async {
-        final changed = await Navigator.push<bool>(
-          context,
-          MaterialPageRoute(
-            builder: (_) => LeaveDetailPage(record: e, service: service),
-          ),
-        );
-        if (changed == true && mounted) {
-          setState(() => future = service.fetchList());
-        }
-      },
-    ),
-  );
-  Widget _empty(ColorScheme c) => Padding(
-    padding: const EdgeInsets.only(top: 60),
-    child: Column(
-      children: [
-        Icon(Icons.event_note_outlined, size: 52, color: c.outline),
-        const SizedBox(height: 12),
-        const Text('暂无请假记录'),
-        Text('点击右下角开始申请', style: TextStyle(color: c.onSurfaceVariant)),
-      ],
-    ),
+      );
+      if (changed == true && mounted) await _refresh();
+    },
   );
 }
 
@@ -194,7 +166,9 @@ class _LeaveDetailPageState extends State<LeaveDetailPage> {
     final c = Theme.of(context).colorScheme;
     final record = widget.record;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
+        forceMaterialTransparency: true,
         title: const Text('请假详情'),
         actions: [
           if (record.canDelete)
@@ -257,12 +231,20 @@ class _LeaveDetailPageState extends State<LeaveDetailPage> {
             '实践指导老师': value('sjhdlsM'),
             '证明附件': value('fileList'),
           };
-          return ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              for (final row in rows.entries)
-                if (row.value.isNotEmpty) _item(c, row.key, row.value),
-            ],
+          return TopFadeScrollView(
+            topInset: MediaQuery.paddingOf(context).top + kToolbarHeight,
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                MediaQuery.paddingOf(context).top + kToolbarHeight + 20,
+                20,
+                20,
+              ),
+              children: [
+                for (final row in rows.entries)
+                  if (row.value.isNotEmpty) _item(c, row.key, row.value),
+              ],
+            ),
           );
         },
       ),

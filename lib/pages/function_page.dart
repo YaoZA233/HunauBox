@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../providers/background_provider.dart';
 
 import '../models/app_constants.dart';
 import '../services/auth_guard.dart';
@@ -33,6 +36,7 @@ import 'tuition_payment_page.dart';
 import 'vpn_converter_page.dart';
 import 'webview_detail_page.dart';
 import 'xgxt_webview_page.dart';
+import '../widgets/top_fade_scroll_view.dart';
 
 class _FunctionGroup {
   const _FunctionGroup({
@@ -46,14 +50,14 @@ class _FunctionGroup {
   final List<AppCell> cells;
 }
 
-class FunctionPage extends StatefulWidget {
+class FunctionPage extends ConsumerStatefulWidget {
   const FunctionPage({super.key});
 
   @override
-  State<FunctionPage> createState() => _FunctionPageState();
+  ConsumerState<FunctionPage> createState() => _FunctionPageState();
 }
 
-class _FunctionPageState extends State<FunctionPage> {
+class _FunctionPageState extends ConsumerState<FunctionPage> {
   static const _filters = ['全部', '校园生活', '学习教务', '事务办理', '校园资源', '网络工具'];
 
   final _searchController = TextEditingController();
@@ -412,88 +416,120 @@ class _FunctionPageState extends State<FunctionPage> {
         .where((group) => group.cells.isNotEmpty)
         .toList();
     final colors = Theme.of(context).colorScheme;
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
+    final hasBackground = ref.watch(appBackgroundProvider).hasImage;
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(title: const Text('功能')),
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '查找校园功能',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: _searchController,
-                    onChanged: (value) => setState(() => _query = value),
-                    textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      hintText: '搜索功能名称或用途',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: _query.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: '清除搜索',
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _query = '');
-                              },
-                              icon: const Icon(Icons.close_rounded),
-                            ),
+      body: TopFadeScrollView(
+        topInset: topInset,
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(20, topInset + 16, 20, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextField(
+                      controller: _searchController,
+                      onChanged: (value) => setState(() => _query = value),
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        hintText: '搜索功能名称或用途',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        filled: hasBackground,
+                        fillColor: hasBackground
+                            ? colors.surface.withValues(alpha: 0.28)
+                            : null,
+                        enabledBorder: hasBackground
+                            ? OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: BorderSide.none,
+                              )
+                            : null,
+                        focusedBorder: hasBackground
+                            ? OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: BorderSide(
+                                  color: colors.primary.withValues(alpha: 0.55),
+                                  width: 1,
+                                ),
+                              )
+                            : null,
+                        suffixIcon: _query.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: '清除搜索',
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() => _query = '');
+                                },
+                                icon: const Icon(Icons.close_rounded),
+                              ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    height: 40,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _filters.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (context, index) {
-                        final filter = _filters[index];
-                        return ChoiceChip(
-                          label: Text(filter),
-                          selected: _selectedFilter == filter,
-                          showCheckmark: false,
-                          onSelected: (_) =>
-                              setState(() => _selectedFilter = filter),
-                        );
-                      },
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      height: 40,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _filters.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (context, index) {
+                          final filter = _filters[index];
+                          return ChoiceChip(
+                            label: Text(filter),
+                            selected: _selectedFilter == filter,
+                            showCheckmark: false,
+                            backgroundColor: hasBackground
+                                ? colors.surface.withValues(alpha: 0.24)
+                                : null,
+                            selectedColor: hasBackground
+                                ? colors.primaryContainer.withValues(
+                                    alpha: 0.72,
+                                  )
+                                : null,
+                            side: hasBackground
+                                ? BorderSide.none
+                                : const BorderSide(),
+                            onSelected: (_) =>
+                                setState(() => _selectedFilter = filter),
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-          if (visibleGroups.isEmpty)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: Center(
-                child: Text(
-                  '没有找到匹配的功能',
-                  style: TextStyle(color: colors.onSurfaceVariant),
-                ),
-              ),
-            )
-          else
-            for (final group in visibleGroups)
-              SliverToBoxAdapter(
-                child: AppCellGroup(
-                  title: group.title,
-                  cells: group.cells,
-                  margin: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 12,
+            if (visibleGroups.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Text(
+                    '没有找到匹配的功能',
+                    style: TextStyle(color: colors.onSurfaceVariant),
                   ),
                 ),
-              ),
-          const SliverToBoxAdapter(child: SizedBox(height: 32)),
-        ],
+              )
+            else
+              for (final group in visibleGroups)
+                SliverToBoxAdapter(
+                  child: AppCellGroup(
+                    title: group.title,
+                    cells: group.cells,
+                    backgroundMaterial: hasBackground,
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12,
+                    ),
+                  ),
+                ),
+            const SliverToBoxAdapter(child: SizedBox(height: 32)),
+          ],
+        ),
       ),
     );
   }

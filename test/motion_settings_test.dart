@@ -326,6 +326,10 @@ void main() {
         -300,
         scrollable: find.byType(Scrollable).first,
       );
+      await Scrollable.ensureVisible(
+        tester.element(find.text('预览转场')),
+        alignment: .4,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('预览转场'));
       await tester.pumpAndSettle();

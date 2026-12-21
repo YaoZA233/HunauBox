@@ -1,4 +1,7 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:chilleast_core/chilleast_core.dart';
@@ -56,19 +59,39 @@ class _NoticePageState extends ConsumerState<NoticePage>
   Widget build(BuildContext context) {
     super.build(context);
     final noticeState = ref.watch(noticeProvider);
+    final theme = Theme.of(context);
+    final overlayStyle =
+        theme.appBarTheme.systemOverlayStyle ??
+        (theme.brightness == Brightness.dark
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('通知')),
-      body: _buildBody(noticeState),
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        title: const Text('通知'),
+        forceMaterialTransparency: true,
+        systemOverlayStyle: overlayStyle.copyWith(
+          statusBarColor: Colors.transparent,
+        ),
+      ),
+      body: Builder(
+        // Scaffold exposes the full bar height, including the status bar.
+        builder: (context) =>
+            _buildBody(noticeState, MediaQuery.paddingOf(context).top),
+      ),
     );
   }
 
-  Widget _buildBody(NoticeState noticeState) {
+  Widget _buildBody(NoticeState noticeState, double headerHeight) {
     if (noticeState.isLoading && noticeState.messages.isEmpty) {
-      return const Center(child: CampusLoadingMark(size: 38));
+      return Padding(
+        padding: EdgeInsets.only(top: headerHeight),
+        child: const Center(child: CampusLoadingMark(size: 38)),
+      );
     }
     if (noticeState.errorMessage != null && noticeState.messages.isEmpty) {
-      return _buildErrorState();
+      return _buildErrorState(headerHeight);
     }
 
     final filteredMessages = _filterMessages(noticeState.messages);
@@ -84,14 +107,14 @@ class _NoticePageState extends ConsumerState<NoticePage>
       _ => filteredMessages,
     };
 
-    return RefreshIndicator(
-      onRefresh: _refresh,
+    return _buildRefreshable(
+      headerHeight: headerHeight,
       child: CustomScrollView(
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 22, 20, 8),
+            padding: EdgeInsets.fromLTRB(20, headerHeight + 22, 20, 8),
             sliver: SliverToBoxAdapter(
               child: _buildOverview(
                 unreadCount: unread.length,
@@ -131,7 +154,8 @@ class _NoticePageState extends ConsumerState<NoticePage>
                 delegate: SliverChildBuilderDelegate(
                   (context, index) => _NoticeItem(
                     message: visibleMessages[index],
-                    isSaved: savedIds.contains(visibleMessages[index].idCode) ||
+                    isSaved:
+                        savedIds.contains(visibleMessages[index].idCode) ||
                         savedIds.contains(visibleMessages[index].uuid),
                     onTap: () => _openNotice(visibleMessages[index]),
                     onToggleSaved: () => _toggleSaved(visibleMessages[index]),
@@ -144,6 +168,64 @@ class _NoticePageState extends ConsumerState<NoticePage>
           ],
           const SliverToBoxAdapter(child: SizedBox(height: 92)),
         ],
+      ),
+    );
+  }
+
+  Widget _buildRefreshable({
+    required double headerHeight,
+    required Widget child,
+  }) {
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      edgeOffset: headerHeight,
+      child: ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (bounds) {
+          const transition = 22.0;
+          final fadeHeight = headerHeight + transition;
+          return LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: const [
+              Colors.transparent,
+              Color(0x03000000),
+              Color(0x38000000),
+              Color(0xBA000000),
+              Colors.black,
+            ],
+            stops: [
+              0,
+              (headerHeight - 32) / fadeHeight,
+              headerHeight / fadeHeight,
+              (headerHeight + transition / 2) / fadeHeight,
+              1,
+            ],
+          ).createShader(Rect.fromLTWH(0, 0, bounds.width, fadeHeight));
+        },
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            child,
+            // Blur inside the mask's isolated layer so the wallpaper is not
+            // sampled. The clip ends where the scrolling content is faint.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: headerHeight - 6,
+              child: IgnorePointer(
+                child: ClipRect(
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+                    blendMode: BlendMode.src,
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -187,20 +269,21 @@ class _NoticePageState extends ConsumerState<NoticePage>
   }
 
   List<MessageModel> _filterMessages(List<MessageModel> messages) {
-    final terms = _normalize(_searchQuery)
-        .split(' ')
-        .where((term) => term.isNotEmpty)
-        .toList();
+    final terms = _normalize(
+      _searchQuery,
+    ).split(' ').where((term) => term.isNotEmpty).toList();
     if (terms.isEmpty) return messages;
 
     return messages.where((message) {
-      final searchable = _normalize([
-        message.title,
-        message.content,
-        message.createrName,
-        message.sendTime,
-        message.idCode,
-      ].join(' '));
+      final searchable = _normalize(
+        [
+          message.title,
+          message.content,
+          message.createrName,
+          message.sendTime,
+          message.idCode,
+        ].join(' '),
+      );
       return terms.every((term) => _fuzzyContains(searchable, term));
     }).toList();
   }
@@ -231,8 +314,6 @@ class _NoticePageState extends ConsumerState<NoticePage>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('校园通知', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 12),
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
@@ -255,7 +336,9 @@ class _NoticePageState extends ConsumerState<NoticePage>
             Text(
               unreadCount == 0 ? '全部已读' : '$unreadCount 条未读',
               style: TextStyle(
-                color: unreadCount == 0 ? colors.onSurfaceVariant : colors.primary,
+                color: unreadCount == 0
+                    ? colors.onSurfaceVariant
+                    : colors.primary,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -341,11 +424,12 @@ class _NoticePageState extends ConsumerState<NoticePage>
     );
   }
 
-  Widget _buildErrorState() {
+  Widget _buildErrorState(double headerHeight) {
     final colors = Theme.of(context).colorScheme;
-    return RefreshIndicator(
-      onRefresh: _refresh,
+    return _buildRefreshable(
+      headerHeight: headerHeight,
       child: ListView(
+        padding: EdgeInsets.only(top: headerHeight + 22),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
           SizedBox(
@@ -363,7 +447,10 @@ class _NoticePageState extends ConsumerState<NoticePage>
                   const SizedBox(height: 6),
                   Text(
                     '请检查登录状态后下拉重试',
-                    style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
@@ -379,9 +466,7 @@ class _NoticePageState extends ConsumerState<NoticePage>
     if (state.isLoadingMore) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 20),
-        child: Center(
-          child: CampusLoadingMark(size: 24),
-        ),
+        child: Center(child: CampusLoadingMark(size: 24)),
       );
     }
     if (state.hasMore) return const SizedBox.shrink();
@@ -407,11 +492,13 @@ class _NoticePageState extends ConsumerState<NoticePage>
   bool _isUnread(MessageModel message) => !message.isRead || message.hasRedDot;
 
   Future<void> _toggleSaved(MessageModel message) async {
-    final success = await ref.read(noticeProvider.notifier).toggleSaved(message);
+    final success = await ref
+        .read(noticeProvider.notifier)
+        .toggleSaved(message);
     if (!mounted || success) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('收藏保存失败，请稍后重试')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('收藏保存失败，请稍后重试')));
   }
 }
 
@@ -522,7 +609,9 @@ class _NoticeItem extends StatelessWidget {
                 onPressed: onToggleSaved,
                 visualDensity: VisualDensity.compact,
                 icon: Icon(
-                  isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                  isSaved
+                      ? Icons.bookmark_rounded
+                      : Icons.bookmark_border_rounded,
                   color: isSaved ? colors.primary : colors.outline,
                 ),
               ),

@@ -17,6 +17,7 @@ import '../services/campus_agent_tools.dart';
 import '../widgets/agent_history_sheet.dart';
 import '../widgets/campus_loading_mark.dart';
 import '../widgets/agent_message_bubble.dart';
+import '../widgets/top_fade_scroll_view.dart';
 import 'agent_settings_page.dart';
 import 'campus_card_recharge_page.dart';
 import 'electricity_recharge_page.dart';
@@ -400,8 +401,11 @@ class _AgentPageState extends ConsumerState<AgentPage> {
     final available =
         store.loaded && config.enabled && config.isConfigured && _chatsReady;
     final colors = Theme.of(context).colorScheme;
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
+        forceMaterialTransparency: true,
         title: const Text('Agent'),
         actions: [
           IconButton(
@@ -462,15 +466,24 @@ class _AgentPageState extends ConsumerState<AgentPage> {
                 child: !store.loaded || !chats.loaded
                     ? const Center(child: CampusLoadingMark(size: 36))
                     : !config.enabled || !config.isConfigured
-                    ? _buildSetup(store)
+                    ? TopFadeScrollView(
+                        topInset: topInset,
+                        child: _buildSetup(store, topInset),
+                      )
                     : _messages.isEmpty
-                    ? _buildWelcome()
-                    : ListView.builder(
-                        controller: _scroll,
-                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                        itemCount: _messages.length,
-                        itemBuilder: (context, i) =>
-                            AgentMessageBubble(message: _messages[i]),
+                    ? TopFadeScrollView(
+                        topInset: topInset,
+                        child: _buildWelcome(topInset),
+                      )
+                    : TopFadeScrollView(
+                        topInset: topInset,
+                        child: ListView.builder(
+                          controller: _scroll,
+                          padding: EdgeInsets.fromLTRB(20, topInset, 20, 24),
+                          itemCount: _messages.length,
+                          itemBuilder: (context, i) =>
+                              AgentMessageBubble(message: _messages[i]),
+                        ),
                       ),
               ),
               if (_busy)
@@ -543,8 +556,8 @@ class _AgentPageState extends ConsumerState<AgentPage> {
     _send(text);
   }
 
-  Widget _buildSetup(AgentSettingsStore store) => ListView(
-    padding: const EdgeInsets.all(28),
+  Widget _buildSetup(AgentSettingsStore store, double topInset) => ListView(
+    padding: EdgeInsets.fromLTRB(28, topInset + 28, 28, 28),
     children: [
       const SizedBox(height: 32),
       const Icon(Icons.auto_awesome_rounded, size: 48),
@@ -576,8 +589,8 @@ class _AgentPageState extends ConsumerState<AgentPage> {
     ],
   );
 
-  Widget _buildWelcome() => ListView(
-    padding: const EdgeInsets.all(28),
+  Widget _buildWelcome(double topInset) => ListView(
+    padding: EdgeInsets.fromLTRB(28, topInset + 28, 28, 28),
     children: [
       const SizedBox(height: 24),
       Align(

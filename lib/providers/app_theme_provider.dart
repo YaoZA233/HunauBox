@@ -76,7 +76,6 @@ ThemeData buildBaseAppTheme({
               ? const Color(0xFF000000).withValues(alpha: 0.08)
               : const Color(0xFFE8EAED)),
   );
-  final surface = isDark ? const Color(0xFF121212) : Colors.white;
   final outline = isDark
       ? (hasBg
             ? const Color(0xFFFFFFFF).withValues(alpha: 0.14)
@@ -114,9 +113,9 @@ ThemeData buildBaseAppTheme({
       bodySmall: textTheme.bodySmall?.copyWith(height: 1.38),
     ),
     appBarTheme: AppBarTheme(
-      backgroundColor: surface.withValues(
-        alpha: background.hasImage ? 0.82 : 0.94,
-      ),
+      // Keep the navigation bar visually connected to each page instead of
+      // rendering a separate white strip above the neutral page background.
+      backgroundColor: Colors.transparent,
       foregroundColor: scheme.onSurface,
       elevation: 0,
       scrolledUnderElevation: 0,

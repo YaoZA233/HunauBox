@@ -10,6 +10,9 @@ class FakeLeaveService extends Fake implements LeaveGateway {
   bool fail = false;
   Completer<List<LeaveDictItem>>? pending;
   @override
+  Future<List<LeaveRecord>> fetchList() async => [];
+
+  @override
   Future<List<LeaveDictItem>> fetchTypes() async {
     typesCalls++;
     if (fail) throw const CampusException('学校暂时不可用');
@@ -62,6 +65,16 @@ Future<void> reveal(WidgetTester tester, String text, {bool up = false}) async {
 }
 
 void main() {
+  testWidgets('请假空状态可直接从申请记录进入表单', (tester) async {
+    final service = FakeLeaveService();
+    await tester.pumpWidget(MaterialApp(home: LeavePage(service: service)));
+    await tester.pumpAndSettle();
+    expect(find.text('暂无请假记录'), findsOneWidget);
+    await tester.tap(find.text('申请请假'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LeaveApplyPage), findsOneWidget);
+    expect(service.typesCalls, 1);
+  });
   testWidgets('完整表单可滚动，省市区切换清除旧选项，深色窄屏无溢出', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
@@ -105,7 +118,11 @@ void main() {
     await tester.tap(find.text('芙蓉区').last);
     await tester.pumpAndSettle();
     await reveal(tester, '省份 *', up: true);
-    await tester.tap(find.byType(DropdownButtonFormField<RegionNode>).first);
+    // The scroll viewport extends behind the toolbar; bring the field below it.
+    final province = find.byType(DropdownButtonFormField<RegionNode>).first;
+    await Scrollable.ensureVisible(tester.element(province), alignment: .35);
+    await tester.pumpAndSettle();
+    await tester.tap(province);
     await tester.pumpAndSettle();
     await tester.tap(find.text('湖北').last);
     await tester.pumpAndSettle();

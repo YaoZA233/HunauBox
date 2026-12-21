@@ -1,6 +1,7 @@
 import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
 
+import '../widgets/top_fade_scroll_view.dart';
 import '../models/timetable_adjustment.dart';
 import '../utils/course_color_utils.dart';
 import '../utils/date_calculator.dart';
@@ -76,75 +77,80 @@ class _SemesterCoursesPageState extends State<SemesterCoursesPage> {
         )
         .toList();
     final monday = widget.firstWeekMonday;
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(title: const Text('本学期课程')),
-      body: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '共 ${_groups.length} 门课程 · ${widget.courses.length} 条上课安排',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  if (monday != null) ...[
-                    const SizedBox(height: 4),
+      body: TopFadeScrollView(
+        topInset: topInset,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(20, topInset + 12, 20, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      '学期起始：${_date(DateCalculator.getWeekMonday(monday, 1))}',
-                      style: TextStyle(color: colors.onSurfaceVariant),
+                      '共 ${_groups.length} 门课程 · ${widget.courses.length} 条上课安排',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    if (monday != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        '学期起始：${_date(DateCalculator.getWeekMonday(monday, 1))}',
+                        style: TextStyle(color: colors.onSurfaceVariant),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _search,
+                      onChanged: (value) =>
+                          setState(() => _query = value.trim().toLowerCase()),
+                      decoration: InputDecoration(
+                        hintText: '搜索课程、老师或教室',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        suffixIcon: _search.text.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: '清除搜索',
+                                icon: const Icon(Icons.close_rounded),
+                                onPressed: () => setState(() {
+                                  _search.clear();
+                                  _query = '';
+                                }),
+                              ),
+                        border: const OutlineInputBorder(),
+                      ),
                     ),
                   ],
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: _search,
-                    onChanged: (value) =>
-                        setState(() => _query = value.trim().toLowerCase()),
-                    decoration: InputDecoration(
-                      hintText: '搜索课程、老师或教室',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: _search.text.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: '清除搜索',
-                              icon: const Icon(Icons.close_rounded),
-                              onPressed: () => setState(() {
-                                _search.clear();
-                                _query = '';
-                              }),
-                            ),
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
-            Expanded(
-              child: groups.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          widget.courses.isEmpty
-                              ? '导入课表后，可在这里查看本学期全部课程。'
-                              : '没有找到相关课程，试试其他课程名、老师或教室。',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: colors.onSurfaceVariant),
+              Expanded(
+                child: groups.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            widget.courses.isEmpty
+                                ? '导入课表后，可在这里查看本学期全部课程。'
+                                : '没有找到相关课程，试试其他课程名、老师或教室。',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: colors.onSurfaceVariant),
+                          ),
                         ),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                        itemCount: groups.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 12),
+                        itemBuilder: (context, index) =>
+                            _courseCard(groups[index]),
                       ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                      itemCount: groups.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 12),
-                      itemBuilder: (context, index) =>
-                          _courseCard(groups[index]),
-                    ),
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );

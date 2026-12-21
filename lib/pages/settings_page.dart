@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../models/quick_action_item.dart';
+import '../models/app_version.dart';
 import '../providers/background_provider.dart';
 import '../services/app_update_service.dart';
 import '../services/course_notification_service.dart';
@@ -24,6 +25,8 @@ import '../providers/weather_provider.dart';
 import 'weather_settings_page.dart';
 import 'capsule_notifications_settings_page.dart';
 import 'onboarding_page.dart';
+import 'about_page.dart';
+import '../widgets/top_fade_scroll_view.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -36,6 +39,8 @@ class _SettingsPageState extends State<SettingsPage> {
   final _store = QuickActionStore.instance;
   final _courseNotificationStore = CourseNotificationSettingsStore.instance;
   final _imagePicker = ImagePicker();
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
   static const int _maxSelected = 8;
   UpdateSource _updateSource = UpdateSource.gitee;
 
@@ -58,6 +63,47 @@ class _SettingsPageState extends State<SettingsPage> {
     _store.load();
     _courseNotificationStore.load();
     _loadUpdateSource();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<_SettingsGroup> _groupSettings(List<Widget> children) {
+    const titles = <String, (String, String)>{
+      '主题设置': ('外观', '主题 显示模式 白天 黑夜 跟随系统 配色 背景 图片 模糊'),
+      '通知设置': ('通知与课程', '通知 课程 作业 截止提醒 消息 提前时间 胶囊 本地接口'),
+      '主页设置': ('页面模块', '主页 常用服务 快捷入口'),
+      '软件更新': ('更新与诊断', '软件 更新 下载 渠道 gitee github'),
+    };
+    final groups = <_SettingsGroup>[];
+    var title = '通用';
+    var keywords = '使用引导 agent 天气 位置 动画 交互 字体 文本 字号';
+    var items = <Widget>[];
+
+    void saveGroup() {
+      if (items.isEmpty) return;
+      groups.add(
+        _SettingsGroup(title: title, keywords: keywords, children: items),
+      );
+      items = <Widget>[];
+    }
+
+    for (final child in children) {
+      if (child is Text && titles.containsKey(child.data)) {
+        saveGroup();
+        final section = titles[child.data]!;
+        title = section.$1;
+        keywords = section.$2;
+        continue;
+      }
+      if (child is Divider || child is SizedBox) continue;
+      items.add(child);
+    }
+    saveGroup();
+    return groups;
   }
 
   Future<void> _loadUpdateSource() async {
@@ -145,8 +191,10 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Scaffold(
-      appBar: AppBar(title: const Text('设置')),
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(title: const Text('设置'), centerTitle: true),
       body: Consumer(
         builder: (context, ref, _) {
           final hasBackground = ref.watch(appBackgroundProvider).hasImage;
@@ -663,49 +711,199 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ];
 
-              // Wrap content with semi-transparent background for better readability
-              if (!hasBackground) {
-                return ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: children,
-                );
-              }
-
-              return Container(
-                margin: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.surface.withValues(alpha: 0.85),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.outlineVariant.withValues(alpha: 0.5),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.1),
-                      blurRadius: 20,
-                      offset: const Offset(0, 4),
+              final query = _searchQuery.trim().toLowerCase();
+              final groups = _groupSettings(children)
+                  .where(
+                    (group) =>
+                        query.isEmpty ||
+                        '${group.title} ${group.keywords}'
+                            .toLowerCase()
+                            .contains(query),
+                  )
+                  .toList();
+              final colors = Theme.of(context).colorScheme;
+              final content = ListView(
+                padding: EdgeInsets.fromLTRB(16, topInset + 12, 16, 32),
+                children: [
+                  TextField(
+                    controller: _searchController,
+                    onChanged: (value) => setState(() => _searchQuery = value),
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      hintText: '搜索设置项',
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      suffixIcon: _searchQuery.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: '清除搜索',
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                              icon: const Icon(Icons.close_rounded),
+                            ),
+                      filled: true,
+                      fillColor: colors.surface,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        borderSide: BorderSide.none,
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        borderSide: BorderSide.none,
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        borderSide: BorderSide(
+                          color: colors.primary,
+                          width: 1.2,
+                        ),
+                      ),
                     ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                    child: ListView(
-                      padding: const EdgeInsets.all(20),
-                      children: children,
+                  ),
+                  const SizedBox(height: 16),
+                  _SettingsCard(
+                    child: ListTile(
+                      leading: const Icon(Icons.sell_outlined),
+                      title: const Text('版本'),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            fallbackAppVersion,
+                            style: TextStyle(
+                              color: colors.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: colors.outline,
+                          ),
+                        ],
+                      ),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const AboutPage(),
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                  const SizedBox(height: 24),
+                  if (groups.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 36),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.search_off_rounded,
+                            color: colors.outline,
+                            size: 34,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            '没有匹配的设置分组',
+                            style: TextStyle(color: colors.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    for (final group in groups) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                        child: Text(
+                          group.title,
+                          style: TextStyle(
+                            color: colors.onSurfaceVariant,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      _SettingsCard(
+                        child: Column(
+                          children: [
+                            for (
+                              var index = 0;
+                              index < group.children.length;
+                              index++
+                            ) ...[
+                              if (index > 0)
+                                Divider(
+                                  height: 1,
+                                  indent: 16,
+                                  endIndent: 16,
+                                  color: colors.outlineVariant.withValues(
+                                    alpha: 0.65,
+                                  ),
+                                ),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
+                                child: group.children[index],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                    ],
+                ],
               );
+
+              final pageContent = hasBackground
+                  ? Container(
+                      margin: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: colors.surface.withValues(alpha: 0.30),
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(24),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                          child: content,
+                        ),
+                      ),
+                    )
+                  : content;
+              return TopFadeScrollView(topInset: topInset, child: pageContent);
             },
           );
         },
       ),
+    );
+  }
+}
+
+class _SettingsGroup {
+  const _SettingsGroup({
+    required this.title,
+    required this.keywords,
+    required this.children,
+  });
+
+  final String title;
+  final String keywords;
+  final List<Widget> children;
+}
+
+class _SettingsCard extends StatelessWidget {
+  const _SettingsCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surface,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: child,
     );
   }
 }
@@ -728,22 +926,16 @@ class CommonServicesSettingsPage extends StatelessWidget {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    '选择常用服务',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  '已选 ${selected.length}/$_maxSelected',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
                   ),
-                  Text(
-                    '${selected.length}/$_maxSelected',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+                ),
               ),
-              const SizedBox(height: 8),
               Text(
                 '最多选择 8 个功能显示在首页。',
                 style: TextStyle(

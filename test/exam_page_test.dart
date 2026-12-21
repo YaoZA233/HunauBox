@@ -12,12 +12,8 @@ void main() {
   testWidgets('ExamPage renders empty state when no exams', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          examProvider.overrideWith((ref) => _FakeExamNotifier([])),
-        ],
-        child: const MaterialApp(
-          home: ExamPage(),
-        ),
+        overrides: [examProvider.overrideWith((ref) => _FakeExamNotifier([]))],
+        child: const MaterialApp(home: ExamPage()),
       ),
     );
 
@@ -48,9 +44,7 @@ void main() {
         overrides: [
           examProvider.overrideWith((ref) => _FakeExamNotifier(sampleExams)),
         ],
-        child: const MaterialApp(
-          home: ExamPage(),
-        ),
+        child: const MaterialApp(home: ExamPage()),
       ),
     );
 
@@ -62,12 +56,54 @@ void main() {
     expect(find.text('自带准考证'), findsOneWidget);
     expect(find.byIcon(Icons.delete_outline_rounded), findsOneWidget);
   });
+
+  testWidgets('按日期排序，同组时间不重复日期，保留跨日结束日期', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          examProvider.overrideWith(
+            (ref) => _FakeExamNotifier([
+              ExamScheduleModel(
+                id: 'b',
+                isManual: true,
+                title: '第二天考试',
+                time: DateTime(2099, 12, 22, 9),
+              ),
+              ExamScheduleModel(
+                id: 'a',
+                isManual: true,
+                title: '线上考试',
+                time: DateTime(2099, 12, 21, 8),
+                endTime: DateTime(2099, 12, 22, 17),
+              ),
+              ExamScheduleModel(
+                id: 'a2',
+                isManual: true,
+                title: '笔试',
+                time: DateTime(2099, 12, 21, 10),
+              ),
+            ]),
+          ),
+        ],
+        child: const MaterialApp(home: ExamPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2 场'), findsOneWidget);
+    expect(find.text('08:00 – 12月22日 17:00'), findsOneWidget);
+    expect(find.text('10:00'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('线上考试')).dy,
+      lessThan(tester.getTopLeft(find.text('第二天考试')).dy),
+    );
+  });
 }
 
-class _FakeExamNotifier extends StateNotifier<AsyncValue<List<ExamScheduleModel>>>
+class _FakeExamNotifier
+    extends StateNotifier<AsyncValue<List<ExamScheduleModel>>>
     implements ExamNotifier {
   _FakeExamNotifier(List<ExamScheduleModel> initial)
-      : super(AsyncValue.data(initial));
+    : super(AsyncValue.data(initial));
 
   @override
   Future<void> pruneExpiredManualExams() async {}

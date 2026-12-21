@@ -1,489 +1,513 @@
+import 'dart:math' as math;
+
 import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
-import '../models/timetable_adjustment.dart';
-import '../utils/date_calculator.dart';
-
-import '../utils/course_color_utils.dart';
 import '../models/motion_settings.dart';
+import '../models/timetable_adjustment.dart';
+import '../services/timetable_adjustment_service.dart';
+import '../utils/course_color_utils.dart';
+import '../utils/date_calculator.dart';
 import 'app_motion.dart';
+import 'top_fade_scroll_view.dart';
 
 class WeeklyCalendarView extends StatefulWidget {
-  final List<CourseModel> courses;
-  final DateTime firstWeekMonday;
-  final List<TimetableAdjustment> adjustments;
-  final void Function(CourseModel course, int weekNumber)? onCourseLongPress;
-
   const WeeklyCalendarView({
     super.key,
     required this.courses,
     required this.firstWeekMonday,
     this.adjustments = const [],
     this.onCourseLongPress,
+    this.onDaySelected,
+    this.topInset = 0,
   });
+
+  final List<CourseModel> courses;
+  final DateTime firstWeekMonday;
+  final List<TimetableAdjustment> adjustments;
+  final void Function(CourseModel course, int weekNumber)? onCourseLongPress;
+  final ValueChanged<DateTime>? onDaySelected;
+  final double topInset;
 
   @override
   WeeklyCalendarViewState createState() => WeeklyCalendarViewState();
 }
 
 class WeeklyCalendarViewState extends State<WeeklyCalendarView> {
-  late PageController _pageController;
-  int _currentWeekNumber = 1;
-
+  late final PageController _pages;
+  late int _currentWeekNumber;
+  late Map<int, List<TimetableSlot>> _weeks;
   int get currentWeekNumber => _currentWeekNumber;
-  final _sourceWeeks = Expando<int>();
-
-  int get _weekCount => [
-    20,
-    for (final course in widget.courses) ...WeekParser.parseWeeks(course.weeks),
-    for (final adjustment in widget.adjustments) adjustment.targetWeek,
-  ].reduce((a, b) => a > b ? a : b);
+  int _weekCount = 20;
 
   @override
   void initState() {
     super.initState();
-    final initialWeek = DateCalculator.getCurrentWeekNumber(
+    _resolveWeeks();
+    _currentWeekNumber = DateCalculator.getCurrentWeekNumber(
       widget.firstWeekMonday,
-    );
-    _currentWeekNumber = initialWeek.clamp(1, _weekCount);
-    _pageController = PageController(initialPage: _currentWeekNumber - 1);
+    ).clamp(1, _weekCount);
+    _pages = PageController(initialPage: _currentWeekNumber - 1);
   }
 
-  void jumpToToday() {
-    final nowWeek = DateCalculator.getCurrentWeekNumber(widget.firstWeekMonday);
-    final settings = MotionSettings.of(context);
-    if (settings.reduced(context) ||
-        settings.transition == AppTransition.none) {
-      _pageController.jumpToPage(nowWeek.clamp(1, _weekCount) - 1);
+  @override
+  void didUpdateWidget(covariant WeeklyCalendarView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.courses == oldWidget.courses &&
+        widget.adjustments == oldWidget.adjustments) {
       return;
     }
-    _pageController.animateToPage(
-      nowWeek.clamp(1, _weekCount) - 1,
-      duration: settings.duration(context),
-      curve: Curves.easeOutCubic,
-    );
+    _resolveWeeks();
+    if (_currentWeekNumber > _weekCount) {
+      _currentWeekNumber = _weekCount;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _pages.hasClients) {
+          _pages.jumpToPage(_currentWeekNumber - 1);
+        }
+      });
+    }
+  }
+
+  void _resolveWeeks() {
+    _weeks = {};
+    _weekCount = 20;
+    for (final slot in TimetableAdjustmentService.slots(
+      widget.courses,
+      widget.adjustments,
+    )) {
+      _weekCount = math.max(_weekCount, math.max(slot.sourceWeek, slot.week));
+      if (slot.cancelled ||
+          slot.day < 1 ||
+          slot.day > 7 ||
+          slot.start < 1 ||
+          slot.end > 12 ||
+          slot.end < slot.start) {
+        continue;
+      }
+      (_weeks[slot.week] ??= []).add(slot);
+    }
+  }
+
+  void jumpToToday() =>
+      _goToWeek(DateCalculator.getCurrentWeekNumber(widget.firstWeekMonday));
+
+  void _goToWeek(int week) {
+    if (!_pages.hasClients) return;
+    final page = week.clamp(1, _weekCount) - 1;
+    final motion = MotionSettings.of(context);
+    if (motion.reduced(context) || motion.transition == AppTransition.none) {
+      _pages.jumpToPage(page);
+    } else {
+      _pages.animateToPage(
+        page,
+        duration: motion.duration(context),
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   @override
   void dispose() {
-    _pageController.dispose();
+    _pages.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final weekMonday = DateCalculator.getWeekMonday(
-      widget.firstWeekMonday,
-      _currentWeekNumber,
-    );
-    final weekSunday = DateCalculator.getWeekSunday(
-      widget.firstWeekMonday,
-      _currentWeekNumber,
-    );
+  Widget build(BuildContext context) => PageView.builder(
+    controller: _pages,
+    itemCount: _weekCount,
+    onPageChanged: (index) => setState(() => _currentWeekNumber = index + 1),
+    itemBuilder: (context, index) => AppMotionPage(
+      controller: _pages,
+      index: index,
+      child: _weekSheet(index + 1),
+    ),
+  );
 
+  Widget _weekSheet(int week) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final monday = DateCalculator.getWeekMonday(widget.firstWeekMonday, week);
+    final days = List.generate(
+      7,
+      (index) => DateTime(monday.year, monday.month, monday.day + index),
+    );
+    final today = days.indexWhere(
+      (day) => DateUtils.isSameDay(day, DateTime.now()),
+    );
+    final slots = _weeks[week] ?? const <TimetableSlot>[];
+    final scroll = SingleChildScrollView(
+      key: PageStorageKey('timetable-week-$week'),
+      padding: EdgeInsets.fromLTRB(
+        12,
+        widget.topInset + (widget.topInset > 0 ? 22 : 6),
+        12,
+        18 + MediaQuery.paddingOf(context).bottom,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(
+              start: 8,
+              end: 0,
+              bottom: 8,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('第$week周', style: theme.textTheme.titleLarge),
+                      Text(
+                        '${DateFormat('M/d').format(days.first)} – ${DateFormat('M/d').format(days.last)} · ${slots.length} 次课',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: '上一周',
+                  onPressed: week > 1 ? () => _goToWeek(week - 1) : null,
+                  icon: const Icon(Icons.chevron_left_rounded),
+                ),
+                IconButton(
+                  tooltip: '下一周',
+                  onPressed: week < _weekCount
+                      ? () => _goToWeek(week + 1)
+                      : null,
+                  icon: const Icon(Icons.chevron_right_rounded),
+                ),
+              ],
+            ),
+          ),
+          LayoutBuilder(
+            builder: (context, constraints) =>
+                _grid(constraints.maxWidth, days, today, slots),
+          ),
+        ],
+      ),
+    );
+    return widget.topInset == 0
+        ? scroll
+        : TopFadeScrollView(
+            topInset: widget.topInset,
+            fadeExtent: 20,
+            child: scroll,
+          );
+  }
+
+  Widget _grid(
+    double width,
+    List<DateTime> days,
+    int today,
+    List<TimetableSlot> slots,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+    final gutter = math.min(44.0 * scale.clamp(1, 1.4), width * .18);
+    final column = (width - gutter) / 7;
+    final periodHeight = 53.0 * scale.clamp(1, 2);
+    const gap = 12.0;
+    double offset(int index) => periodHeight * index + (index ~/ 4) * gap;
+    final gridHeight = offset(11) + periodHeight;
     return Column(
       children: [
-        _buildWeekNavigation(_currentWeekNumber, weekMonday, weekSunday),
-        Expanded(
-          child: PageView.builder(
-            controller: _pageController,
-            itemCount: _weekCount,
-            onPageChanged: (page) {
-              setState(() {
-                _currentWeekNumber = page + 1;
-              });
-            },
-            itemBuilder: (context, index) {
-              final weekNum = index + 1;
-              final monday = DateCalculator.getWeekMonday(
-                widget.firstWeekMonday,
-                weekNum,
-              );
-              return AppMotionPage(
-                controller: _pageController,
-                index: index,
-                child: _buildTimetableGrid(monday, weekNum),
-              );
-            },
+        Row(
+          children: [
+            SizedBox(
+              width: gutter,
+              child: const Text('节次', style: TextStyle(fontSize: 11)),
+            ),
+            for (final (index, date) in days.indexed)
+              Expanded(child: _dayHeading(date, index == today)),
+          ],
+        ),
+        const SizedBox(height: 4),
+        SizedBox(
+          height: gridHeight,
+          child: Stack(
+            children: [
+              if (today >= 0)
+                Positioned(
+                  top: 0,
+                  bottom: 0,
+                  left: gutter + today * column,
+                  width: column,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.primary.withValues(alpha: .07),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
+              for (var index = 0; index < 12; index++) ...[
+                Positioned(
+                  top: offset(index),
+                  left: 0,
+                  right: 0,
+                  child: Divider(
+                    height: 1,
+                    color: colors.outlineVariant.withValues(
+                      alpha: index % 4 == 0 ? .70 : .32,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: offset(index) + 4,
+                  left: 0,
+                  width: gutter - 4,
+                  child: _periodLabel(index + 1),
+                ),
+              ],
+              for (final (day, _) in days.indexed)
+                for (final group in _groupOverlaps(
+                  slots.where((slot) => slot.day == day + 1),
+                ))
+                  Positioned(
+                    top: offset(group.first.start - 1) + 2,
+                    height:
+                        offset(
+                          group.map((slot) => slot.end).reduce(math.max) - 1,
+                        ) +
+                        periodHeight -
+                        offset(group.first.start - 1) -
+                        4,
+                    left: gutter + day * column + 2,
+                    width: math.max(0.0, column - 4),
+                    child: _courseBlock(group, days[day]),
+                  ),
+            ],
           ),
         ),
       ],
     );
   }
 
-  Widget _buildWeekNavigation(
-    int weekNumber,
-    DateTime monday,
-    DateTime sunday,
-  ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: Theme.of(context).appBarTheme.backgroundColor,
-      ),
-      child: Row(
-        children: [
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '第$weekNumber周',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? Colors.white
-                    : Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
-          ),
-          Text(
-            '${monday.month}.${monday.day} - ${sunday.month}.${sunday.day}',
-            style: TextStyle(
-              fontSize: 12,
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? Colors.white54
-                  : Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTimetableGrid(DateTime weekMonday, int weekNumber) {
-    final weekCourses = _getCoursesForWeek(weekNumber);
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final screenWidth = constraints.maxWidth;
-        const double sectionHeight = 100.0;
-        const double targetGap = 4.0;
-        const int totalBigSections = 6;
-        final double totalHeight =
-            totalBigSections * (sectionHeight + targetGap) + 40.0;
-
-        return SingleChildScrollView(
-          scrollDirection: Axis.vertical,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minWidth: screenWidth,
-              minHeight: totalHeight,
-            ),
+  Widget _dayHeading(DateTime day, bool today) {
+    final c = Theme.of(context).colorScheme;
+    const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
+    final foreground = today ? c.onPrimaryContainer : c.onSurfaceVariant;
+    return Semantics(
+      label:
+          '${day.month}月${day.day}日，周${weekdays[day.weekday - 1]}${today ? '，今天' : ''}',
+      child: Material(
+        color: today
+            ? c.primaryContainer.withValues(alpha: .78)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          onTap: widget.onDaySelected == null
+              ? null
+              : () => widget.onDaySelected!(day),
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 2),
             child: Column(
               children: [
-                _buildWeekdayHeader(screenWidth, weekMonday),
-                SizedBox(
-                  height: totalHeight - 40,
-                  width: screenWidth,
-                  child: Stack(
-                    children: [
-                      _buildFixedTimeAxis(
-                        totalBigSections,
-                        sectionHeight,
-                        targetGap,
-                      ),
-                      ..._buildFixedCourseBlocks(
-                        weekCourses,
-                        screenWidth,
-                        sectionHeight,
-                        targetGap,
-                        weekNumber,
-                      ),
-                    ],
+                ExcludeSemantics(
+                  child: Text(
+                    '周${weekdays[day.weekday - 1]}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10, color: foreground),
+                  ),
+                ),
+                ExcludeSemantics(
+                  child: Text(
+                    '${day.day}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: today ? foreground : c.onSurface,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-        );
-      },
-    );
-  }
-
-  Widget _buildWeekdayHeader(double screenWidth, DateTime weekMonday) {
-    final labels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-    final columnWidth = (screenWidth - 55) / 7.0;
-
-    return SizedBox(
-      height: 40 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2),
-      child: Row(
-        children: [
-          const SizedBox(width: 55),
-          ...List.generate(labels.length, (index) {
-            final day = weekMonday.add(Duration(days: index));
-            return SizedBox(
-              width: columnWidth,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      labels[index],
-                      style: const TextStyle(fontSize: 11),
-                    ),
-                  ),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      '${day.month}/${day.day}',
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _buildFixedTimeAxis(int totalSections, double height, double gap) {
-    const times = [
-      ['08:00', '09:40'],
-      ['10:05', '11:45'],
-      ['14:30', '16:10'],
-      ['16:35', '18:15'],
-      ['19:30', '21:10'],
-      ['21:20', '23:00'],
-    ];
-
+  Widget _periodLabel(int period) {
+    final c = Theme.of(context).colorScheme;
+    final start = DateCalculator.getSectionTime(period)['start']!;
     return Column(
-      children: List.generate(totalSections, (index) {
-        return Container(
-          height: height,
-          width: 55,
-          margin: EdgeInsets.only(bottom: gap),
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '$period',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: c.onSurface,
+          ),
+        ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            _clock(start),
+            style: TextStyle(fontSize: 10, color: c.onSurfaceVariant),
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<List<TimetableSlot>> _groupOverlaps(Iterable<TimetableSlot> courses) {
+    final sorted = courses.toList()..sort((a, b) => a.start.compareTo(b.start));
+    final groups = <List<TimetableSlot>>[];
+    var lastEnd = 0;
+    for (final slot in sorted) {
+      if (groups.isEmpty || slot.start > lastEnd) {
+        groups.add([slot]);
+        lastEnd = slot.end;
+      } else {
+        groups.last.add(slot);
+        lastEnd = math.max(lastEnd, slot.end);
+      }
+    }
+    return groups;
+  }
+
+  Widget _courseBlock(List<TimetableSlot> group, DateTime date) {
+    final slot = group.first;
+    final course = slot.course;
+    final c = Theme.of(context).colorScheme;
+    final accent = Color.lerp(
+      CourseColorUtils.getColorForCourse(course.name),
+      c.primary,
+      .35,
+    )!;
+    final fill = Color.alphaBlend(accent.withValues(alpha: .19), c.surface);
+    final title = group.length == 1 ? course.name : '${group.length} 门课';
+    final subtitle = group.length > 1 ? '时间重叠' : course.classroom;
+    const radius = BorderRadius.all(Radius.circular(7));
+    return Semantics(
+      label:
+          '$title，${date.month}月${date.day}日，${_slotTime(slot)}${subtitle.isEmpty ? '' : '，$subtitle'}',
+      child: Material(
+        color: fill.withValues(alpha: .87),
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: AppPressable(
+          borderRadius: radius,
+          onTap: () => _showDetails(group, date),
+          onLongPress: group.length > 1 || widget.onCourseLongPress == null
+              ? null
+              : () => widget.onCourseLongPress!(course, slot.sourceWeek),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                times[index][0],
-                style: TextStyle(
-                  fontSize: 11,
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? Colors.white54
-                      : Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              Text(
-                times[index][1],
-                style: TextStyle(
-                  fontSize: 10,
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? Colors.white54
-                      : Theme.of(context).colorScheme.onSurfaceVariant,
+              ColoredBox(color: accent, child: const SizedBox(width: 2)),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(3, 4, 2, 3),
+                  child: ExcludeSemantics(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Flexible(
+                          flex: 2,
+                          child: Text(
+                            title,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              height: 1.15,
+                              color: c.onSurface,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (subtitle.isNotEmpty)
+                          Flexible(
+                            child: Text(
+                              subtitle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10,
+                                height: 1.15,
+                                color: c.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ],
           ),
-        );
-      }),
-    );
-  }
-
-  List<Widget> _buildFixedCourseBlocks(
-    List<CourseModel> courses,
-    double screenWidth,
-    double blockHeight,
-    double gap,
-    int weekNumber,
-  ) {
-    final blocks = <Widget>[];
-    const timeColumnWidth = 55.0;
-    final columnWidth = (screenWidth - timeColumnWidth) / 7.0;
-
-    for (final course in courses) {
-      final int bigSectionIndex = (course.startPeriod - 1) ~/ 2;
-      final int periodDuration = (course.endPeriod - course.startPeriod + 1);
-      final int bigSectionSpan = (periodDuration / 2).ceil();
-
-      final top = bigSectionIndex * (blockHeight + gap);
-      final height = bigSectionSpan * blockHeight + (bigSectionSpan - 1) * gap;
-
-      final dayOffset = (course.dayOfWeek - 1) * columnWidth;
-      final left = timeColumnWidth + dayOffset + (gap / 2);
-      final width = columnWidth - gap;
-
-      blocks.add(
-        Positioned(
-          top: top,
-          left: left,
-          width: width,
-          height: height,
-          child: _buildCourseBlock(course, _sourceWeeks[course] ?? weekNumber),
-        ),
-      );
-    }
-    return blocks;
-  }
-
-  Widget _buildCourseBlock(CourseModel course, int sourceWeek) {
-    final color = CourseColorUtils.getColorForCourse(course.name);
-    return AppPressable(
-      onTap: () => _showCourseDetail(course),
-      onLongPress: widget.onCourseLongPress == null
-          ? null
-          : () => widget.onCourseLongPress!(course, sourceWeek),
-      child: Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              course.name,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
-                height: 1.1,
-              ),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 2),
-            if (course.classroom.isNotEmpty)
-              Text(
-                course.classroom,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 9,
-                  height: 1.1,
-                ),
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-              ),
-          ],
         ),
       ),
     );
   }
 
-  void _showCourseDetail(CourseModel course) {
-    showModalBottomSheet(
+  String _clock(TimeOfDay time) =>
+      '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+  String _slotTime(TimetableSlot slot) {
+    final start = DateCalculator.getSectionTime(slot.start)['start']!;
+    final end = DateCalculator.getSectionTime(slot.end)['end']!;
+    return '${_clock(start)}–${_clock(end)} · 第${slot.start == slot.end ? slot.start : '${slot.start}–${slot.end}'}节';
+  }
+
+  void _showDetails(List<TimetableSlot> group, DateTime date) {
+    final theme = Theme.of(context);
+    showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (context) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 36,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 16),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
               Text(
-                course.name,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
+                DateFormat('M月d日').format(date),
+                style: theme.textTheme.labelLarge,
               ),
-              const SizedBox(height: 12),
-              _detailRow('教室', course.classroom),
-              _detailRow('教师', course.teacher),
-              _detailRow('周次', course.weeks),
-              _detailRow('节次', course.periods),
+              for (final (index, slot) in group.indexed) ...[
+                if (index != 0) const Divider(height: 24),
+                const SizedBox(height: 8),
+                Text(slot.course.name, style: theme.textTheme.titleLarge),
+                const SizedBox(height: 8),
+                Text(_slotTime(slot)),
+                Text(
+                  '教室：${slot.course.classroom.isEmpty ? '暂未提供' : slot.course.classroom}',
+                ),
+                Text(
+                  '老师：${slot.course.teacher.isEmpty ? '暂未提供' : slot.course.teacher}',
+                ),
+                if (slot.adjustment != null)
+                  Text('已调课 · 原第${slot.sourceWeek}周'),
+                if (widget.onCourseLongPress != null)
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(sheetContext);
+                      widget.onCourseLongPress!(slot.course, slot.sourceWeek);
+                    },
+                    child: const Text('调整这次课程'),
+                  ),
+              ],
             ],
           ),
-        );
-      },
-    );
-  }
-
-  Widget _detailRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 48,
-            child: Text(
-              label,
-              style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value.isEmpty ? '-' : value,
-              style: const TextStyle(fontSize: 14),
-            ),
-          ),
-        ],
+        ),
       ),
     );
-  }
-
-  List<CourseModel> _getCoursesForWeek(int weekNumber) {
-    final visible = <CourseModel>[];
-
-    for (final course in widget.courses) {
-      final active = WeekParser.parseWeeks(course.weeks).contains(weekNumber);
-      final sourceAdjustment = widget.adjustments
-          .where(
-            (item) =>
-                item.courseId == course.id && item.sourceWeek == weekNumber,
-          )
-          .firstOrNull;
-
-      if (active) {
-        if (sourceAdjustment == null) {
-          visible.add(course);
-        } else if (!sourceAdjustment.cancelled &&
-            sourceAdjustment.targetWeek == weekNumber) {
-          visible.add(_applyAdjustment(course, sourceAdjustment));
-        }
-      }
-
-      // A move can land in a week where the original course did not occur.
-      for (final adjustment in widget.adjustments.where(
-        (item) =>
-            item.courseId == course.id &&
-            item.targetWeek == weekNumber &&
-            item.sourceWeek != weekNumber &&
-            item.sourceWeek != 0,
-      )) {
-        if (!adjustment.cancelled) {
-          visible.add(_applyAdjustment(course, adjustment));
-        }
-      }
-    }
-    return visible;
-  }
-
-  CourseModel _applyAdjustment(
-    CourseModel course,
-    TimetableAdjustment adjustment,
-  ) {
-    final result = course.copyWith(
-      dayOfWeek: adjustment.targetDay,
-      startPeriod: adjustment.targetStartPeriod,
-      endPeriod: adjustment.targetEndPeriod,
-      periods: '${adjustment.targetStartPeriod}-${adjustment.targetEndPeriod}',
-    );
-    _sourceWeeks[result] = adjustment.sourceWeek;
-    return result;
   }
 }

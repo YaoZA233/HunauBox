@@ -7,6 +7,7 @@ import '../providers/homework_provider.dart';
 import '../services/app_cookie_manager.dart';
 import '../widgets/campus_loading_mark.dart';
 import '../widgets/campus_progress_bar.dart';
+import '../widgets/top_fade_scroll_view.dart';
 import 'webview_detail_page.dart';
 
 class HomeworkPage extends ConsumerStatefulWidget {
@@ -32,23 +33,31 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
   @override
   Widget build(BuildContext context) {
     final homeworkState = ref.watch(homeworkProvider);
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('作业'),
-      ),
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(title: const Text('作业')),
       body: homeworkState.when(
-        loading: () => const Center(child: CampusLoadingMark(size: 38)),
+        loading: () => Padding(
+          padding: EdgeInsets.only(top: topInset),
+          child: const Center(child: CampusLoadingMark(size: 38)),
+        ),
         error: (_, _) => homeworkState.valueOrNull == null
-            ? _buildErrorState()
-            : _buildContent(homeworkState.valueOrNull!, refreshFailed: true),
-        data: _buildContent,
+            ? _buildErrorState(topInset)
+            : _buildContent(
+                homeworkState.valueOrNull!,
+                topInset: topInset,
+                refreshFailed: true,
+              ),
+        data: (items) => _buildContent(items, topInset: topInset),
       ),
     );
   }
 
   Widget _buildContent(
     List<HomeworkModel> homework, {
+    required double topInset,
     bool refreshFailed = false,
   }) {
     final allPending = homework
@@ -76,65 +85,70 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
       _ => archived,
     };
 
-    return RefreshIndicator(
-      onRefresh: _refresh,
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          if (refreshFailed)
-            SliverToBoxAdapter(
-              child: MaterialBanner(
-                content: const Text('作业同步失败，正在显示已保存的作业。'),
-                leading: const Icon(Icons.cloud_off_outlined),
-                actions: [TextButton(onPressed: _refresh, child: const Text('重试'))],
+    return TopFadeScrollView(
+      topInset: topInset,
+      child: RefreshIndicator(
+        onRefresh: _refresh,
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            if (refreshFailed)
+              SliverToBoxAdapter(
+                child: MaterialBanner(
+                  content: const Text('作业同步失败，正在显示已保存的作业。'),
+                  leading: const Icon(Icons.cloud_off_outlined),
+                  actions: [
+                    TextButton(onPressed: _refresh, child: const Text('重试')),
+                  ],
+                ),
               ),
-            ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
-            sliver: SliverToBoxAdapter(
-              child: _buildOverview(
-                allPending.length,
-                allCompleted.length,
-                archivedCount: allArchived.length,
-                matchingCount: filteredHomework.length,
-                totalCount: homework.length,
-              ),
-            ),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            sliver: SliverToBoxAdapter(child: _buildSearchField()),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
-            sliver: SliverToBoxAdapter(
-              child: _buildSegmentedControl(
-                pending.length,
-                completed.length,
-                archived.length,
-              ),
-            ),
-          ),
-          if (visibleItems.isEmpty)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: _buildEmptyState(
-                selectedTab: _selectedTab,
-                hasSearch: _searchQuery.trim().isNotEmpty,
-              ),
-            )
-          else
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
-              sliver: SliverList.builder(
-                itemCount: visibleItems.length,
-                itemBuilder: (context, index) => _HomeworkItem(
-                  homework: visibleItems[index],
-                  onTap: () => _openHomework(visibleItems[index]),
+              padding: EdgeInsets.fromLTRB(20, topInset + 22, 20, 18),
+              sliver: SliverToBoxAdapter(
+                child: _buildOverview(
+                  allPending.length,
+                  allCompleted.length,
+                  archivedCount: allArchived.length,
+                  matchingCount: filteredHomework.length,
+                  totalCount: homework.length,
                 ),
               ),
             ),
-        ],
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              sliver: SliverToBoxAdapter(child: _buildSearchField()),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
+              sliver: SliverToBoxAdapter(
+                child: _buildSegmentedControl(
+                  pending.length,
+                  completed.length,
+                  archived.length,
+                ),
+              ),
+            ),
+            if (visibleItems.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _buildEmptyState(
+                  selectedTab: _selectedTab,
+                  hasSearch: _searchQuery.trim().isNotEmpty,
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+                sliver: SliverList.builder(
+                  itemCount: visibleItems.length,
+                  itemBuilder: (context, index) => _HomeworkItem(
+                    homework: visibleItems[index],
+                    onTap: () => _openHomework(visibleItems[index]),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -174,8 +188,6 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('作业', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 13),
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
@@ -189,7 +201,10 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
             const SizedBox(width: 8),
             Padding(
               padding: const EdgeInsets.only(bottom: 2),
-              child: Text('项记录', style: TextStyle(color: colors.onSurfaceVariant)),
+              child: Text(
+                '项记录',
+                style: TextStyle(color: colors.onSurfaceVariant),
+              ),
             ),
             const Spacer(),
             Text(
@@ -302,10 +317,7 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
     );
   }
 
-  Widget _buildEmptyState({
-    required int selectedTab,
-    required bool hasSearch,
-  }) {
+  Widget _buildEmptyState({required int selectedTab, required bool hasSearch}) {
     final colors = Theme.of(context).colorScheme;
     return Center(
       child: Padding(
@@ -344,59 +356,75 @@ class _HomeworkPageState extends ConsumerState<HomeworkPage> {
     );
   }
 
-  Widget _buildErrorState() {
+  Widget _buildErrorState(double topInset) {
     final colors = Theme.of(context).colorScheme;
-    return RefreshIndicator(
-      onRefresh: () => ref.read(homeworkProvider.notifier).retryLocalLoad(),
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        children: [
-          SizedBox(
-            height: MediaQuery.sizeOf(context).height * 0.55,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.cloud_off_rounded, size: 44, color: colors.error),
-                    const SizedBox(height: 14),
-                    const Text(
-                      '无法读取本地作业',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '原文件已保留，请检查本地数据后重试',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
-                    ),
-                    const SizedBox(height: 12),
-                    TextButton(
-                      onPressed: () => ref.read(homeworkProvider.notifier).retryLocalLoad(),
-                      child: const Text('重试读取'),
-                    ),
-                  ],
+    return TopFadeScrollView(
+      topInset: topInset,
+      child: RefreshIndicator(
+        onRefresh: () => ref.read(homeworkProvider.notifier).retryLocalLoad(),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.only(top: topInset),
+          children: [
+            SizedBox(
+              height: MediaQuery.sizeOf(context).height * 0.55,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.cloud_off_rounded,
+                        size: 44,
+                        color: colors.error,
+                      ),
+                      const SizedBox(height: 14),
+                      const Text(
+                        '无法读取本地作业',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '原文件已保留，请检查本地数据后重试',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextButton(
+                        onPressed: () => ref
+                            .read(homeworkProvider.notifier)
+                            .retryLocalLoad(),
+                        child: const Text('重试读取'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   Future<void> _openHomework(HomeworkModel item) async {
     if (item.isManual) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('手动作业暂不支持跳转学习通')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('手动作业暂不支持跳转学习通')));
       return;
     }
     if (item.dataUrl.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('未找到可打开的学习通作业链接')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('未找到可打开的学习通作业链接')));
       return;
     }
 
@@ -434,7 +462,13 @@ class _HomeworkItem extends StatelessWidget {
         : urgent
         ? colors.error
         : colors.tertiary;
-    final status = completed ? '已完成' : archived ? '已归档' : urgent ? '即将截止' : '待处理';
+    final status = completed
+        ? '已完成'
+        : archived
+        ? '已归档'
+        : urgent
+        ? '即将截止'
+        : '待处理';
 
     return Material(
       color: Colors.transparent,
@@ -469,7 +503,9 @@ class _HomeworkItem extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            homework.courseName.isEmpty ? '课程作业' : homework.courseName,
+                            homework.courseName.isEmpty
+                                ? '课程作业'
+                                : homework.courseName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -521,7 +557,11 @@ class _HomeworkItem extends StatelessWidget {
               const SizedBox(width: 5),
               Padding(
                 padding: const EdgeInsets.only(top: 2),
-                child: Icon(Icons.chevron_right, size: 18, color: colors.outline),
+                child: Icon(
+                  Icons.chevron_right,
+                  size: 18,
+                  color: colors.outline,
+                ),
               ),
             ],
           ),

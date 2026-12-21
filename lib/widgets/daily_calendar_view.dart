@@ -8,6 +8,7 @@ import '../models/timetable_adjustment.dart';
 import '../services/timetable_adjustment_service.dart';
 import '../utils/date_calculator.dart';
 import 'app_motion.dart';
+import 'top_fade_scroll_view.dart';
 
 class DailyCalendarView extends StatefulWidget {
   const DailyCalendarView({
@@ -18,6 +19,7 @@ class DailyCalendarView extends StatefulWidget {
     this.onCourseLongPress,
     this.active = true,
     this.initialDate,
+    this.topInset = 0,
     this.now = DateTime.now,
   });
 
@@ -27,6 +29,7 @@ class DailyCalendarView extends StatefulWidget {
   final void Function(CourseModel course, int weekNumber)? onCourseLongPress;
   final bool active;
   final DateTime? initialDate;
+  final double topInset;
   final DateTime Function() now;
 
   @override
@@ -136,6 +139,8 @@ class DailyCalendarViewState extends State<DailyCalendarView>
 
   void jumpToToday() => _selectDate(widget.now());
 
+  void showDate(DateTime date) => _selectDate(date);
+
   void _selectDate(DateTime date) {
     setState(() {
       _now = widget.now();
@@ -188,145 +193,150 @@ class DailyCalendarViewState extends State<DailyCalendarView>
     );
     final courses = _schedule[_selectedDate] ?? const <TimetableSlot>[];
     final isToday = DateUtils.isSameDay(_selectedDate, _now);
-    return ColoredBox(
-      color: colors.surfaceContainerLowest,
-      child: CustomScrollView(
-        controller: _courseScroll,
-        slivers: [
-          SliverToBoxAdapter(
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    IconButton(
-                      tooltip: '上一周',
-                      onPressed: () => _selectDate(
-                        DateTime(
-                          _selectedDate.year,
-                          _selectedDate.month,
-                          _selectedDate.day - 7,
-                        ),
-                      ),
-                      icon: const Icon(Icons.chevron_left_rounded),
-                    ),
-                    Expanded(
-                      child: TextButton(
-                        onPressed: _pickDate,
-                        child: Column(
-                          children: [
-                            Text(
-                              _dateLabel(_selectedDate),
-                              textAlign: TextAlign.center,
-                            ),
-                            Text(
-                              '${currentWeekNumber < 1 ? '学期开始前' : '第$currentWeekNumber周'} · 星期${_weekdays[_selectedDate.weekday - 1]}',
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
+    final scroll = CustomScrollView(
+      controller: _courseScroll,
+      slivers: [
+        if (widget.topInset > 0)
+          SliverToBoxAdapter(child: SizedBox(height: widget.topInset + 22)),
+        SliverToBoxAdapter(
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: '上一周',
+                    onPressed: () => _selectDate(
+                      DateTime(
+                        _selectedDate.year,
+                        _selectedDate.month,
+                        _selectedDate.day - 7,
                       ),
                     ),
-                    IconButton(
-                      tooltip: '下一周',
-                      onPressed: () => _selectDate(
-                        DateTime(
-                          _selectedDate.year,
-                          _selectedDate.month,
-                          _selectedDate.day + 7,
-                        ),
-                      ),
-                      icon: const Icon(Icons.chevron_right_rounded),
-                    ),
-                  ],
-                ),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final scale =
-                        MediaQuery.textScalerOf(context).scale(14) / 14;
-                    final width = math.max(
-                      48.0 * scale,
-                      (constraints.maxWidth - 48) / 7,
-                    );
-                    return SingleChildScrollView(
-                      controller: _dateScroll,
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      child: Row(
+                    icon: const Icon(Icons.chevron_left_rounded),
+                  ),
+                  Expanded(
+                    child: TextButton(
+                      onPressed: _pickDate,
+                      child: Column(
                         children: [
-                          for (var day = 0; day < 7; day++)
-                            Padding(
-                              padding: EdgeInsets.only(right: day == 6 ? 0 : 4),
-                              child: _dateButton(
-                                DateTime(
-                                  monday.year,
-                                  monday.month,
-                                  monday.day + day,
-                                ),
-                                width,
-                              ),
-                            ),
+                          Text(
+                            _dateLabel(_selectedDate),
+                            textAlign: TextAlign.center,
+                          ),
+                          Text(
+                            '${currentWeekNumber < 1 ? '学期开始前' : '第$currentWeekNumber周'} · 星期${_weekdays[_selectedDate.weekday - 1]}',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
                         ],
                       ),
-                    );
-                  },
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      '${isToday ? '今日课程' : '当天课程'} · ${courses.length}门',
-                      style: Theme.of(context).textTheme.titleSmall,
                     ),
                   ),
+                  IconButton(
+                    tooltip: '下一周',
+                    onPressed: () => _selectDate(
+                      DateTime(
+                        _selectedDate.year,
+                        _selectedDate.month,
+                        _selectedDate.day + 7,
+                      ),
+                    ),
+                    icon: const Icon(Icons.chevron_right_rounded),
+                  ),
+                ],
+              ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+                  final width = math.max(
+                    48.0 * scale,
+                    (constraints.maxWidth - 48) / 7,
+                  );
+                  return SingleChildScrollView(
+                    controller: _dateScroll,
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        for (var day = 0; day < 7; day++)
+                          Padding(
+                            padding: EdgeInsets.only(right: day == 6 ? 0 : 4),
+                            child: _dateButton(
+                              DateTime(
+                                monday.year,
+                                monday.month,
+                                monday.day + day,
+                              ),
+                              width,
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '${isToday ? '今日课程' : '当天课程'} · ${courses.length}门',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
                 ),
-              ],
+              ),
+            ],
+          ),
+        ),
+        if (courses.isEmpty)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.free_breakfast_outlined,
+                    size: 48,
+                    color: colors.primary,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    isToday ? '今天没有课程' : '当天没有课程',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text('可通过上方日期查看其他安排', textAlign: TextAlign.center),
+                ],
+              ),
+            ),
+          )
+        else
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              12,
+              0,
+              12,
+              16 + MediaQuery.paddingOf(context).bottom,
+            ),
+            sliver: SliverList.builder(
+              itemCount: courses.length,
+              itemBuilder: (context, index) => _courseCard(courses[index]),
             ),
           ),
-          if (courses.isEmpty)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.free_breakfast_outlined,
-                      size: 48,
-                      color: colors.primary,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      isToday ? '今天没有课程' : '当天没有课程',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    const Text('好好安排属于自己的时间', textAlign: TextAlign.center),
-                  ],
-                ),
-              ),
-            )
-          else
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                12,
-                0,
-                12,
-                16 + MediaQuery.paddingOf(context).bottom,
-              ),
-              sliver: SliverList.builder(
-                itemCount: courses.length,
-                itemBuilder: (context, index) => _courseCard(courses[index]),
-              ),
-            ),
-        ],
-      ),
+      ],
     );
+    return widget.topInset == 0
+        ? scroll
+        : TopFadeScrollView(
+            topInset: widget.topInset,
+            fadeExtent: 20,
+            child: scroll,
+          );
   }
 
   Widget _dateButton(DateTime date, double width) {
@@ -334,7 +344,7 @@ class DailyCalendarViewState extends State<DailyCalendarView>
     final selected = date == _selectedDate;
     final today = DateUtils.isSameDay(date, _now);
     final count = _schedule[date]?.length ?? 0;
-    final foreground = selected ? colors.onPrimary : colors.onSurface;
+    final foreground = selected ? colors.onPrimaryContainer : colors.onSurface;
     return Semantics(
       selected: selected,
       button: true,
@@ -348,14 +358,10 @@ class DailyCalendarViewState extends State<DailyCalendarView>
             : ValueKey('day-${date.toIso8601String()}'),
         width: width,
         child: Material(
-          color: selected ? colors.primary : colors.surfaceContainerLow,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: BorderSide(
-              color: today && !selected ? colors.primary : Colors.transparent,
-              width: 1.5,
-            ),
-          ),
+          color: selected
+              ? colors.primaryContainer.withValues(alpha: .8)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
           clipBehavior: Clip.antiAlias,
           child: AppPressable(
             onTap: () => _selectDate(date),
@@ -365,14 +371,17 @@ class DailyCalendarViewState extends State<DailyCalendarView>
                 children: [
                   Text(
                     _weekdays[date.weekday - 1],
-                    style: TextStyle(color: foreground, fontSize: 12),
+                    style: TextStyle(
+                      color: today && !selected ? colors.primary : foreground,
+                      fontSize: 11,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     '${date.day}',
                     style: TextStyle(
                       color: foreground,
-                      fontSize: 22,
+                      fontSize: 18,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -415,120 +424,110 @@ class DailyCalendarViewState extends State<DailyCalendarView>
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final status = _status(slot);
-    final ended = status == '已结束';
-    final accent = ended ? colors.onSurfaceVariant : colors.primary;
-    final timeColumn = Column(
-      mainAxisSize: MainAxisSize.min,
+    final active = status == '上课中';
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
+    final accent = active ? colors.onPrimaryContainer : colors.onSurface;
+    final times = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           _time(_start(slot)),
-          style: theme.textTheme.titleLarge?.copyWith(
-            color: accent,
-            fontWeight: FontWeight.w600,
-          ),
+          style: theme.textTheme.titleMedium?.copyWith(color: accent),
         ),
-        const SizedBox(height: 6),
-        Text(
-          _time(_end(slot)),
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: colors.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          _period(slot),
-          style: theme.textTheme.labelLarge?.copyWith(color: accent),
-        ),
+        Text(_time(_end(slot)), style: muted),
+        Text(_period(slot), style: muted),
       ],
     );
     final details = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Text(slot.course.name, style: theme.textTheme.titleMedium),
+        const SizedBox(height: 5),
         Text(
-          slot.course.name,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w600,
-            color: ended ? colors.onSurfaceVariant : colors.onSurface,
-          ),
-        ),
-        const SizedBox(height: 8),
-        _info(
-          Icons.location_on_outlined,
           '教室：${slot.course.classroom.trim().isEmpty ? '暂未提供' : slot.course.classroom}',
+          style: muted,
         ),
-        const SizedBox(height: 6),
-        _info(
-          Icons.person_outline_rounded,
+        Text(
           '老师：${slot.course.teacher.trim().isEmpty ? '暂未提供' : slot.course.teacher}',
+          style: muted,
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 7),
         Wrap(
-          spacing: 6,
-          runSpacing: 6,
+          spacing: 12,
+          runSpacing: 4,
           children: [
-            _badge(
+            Text(
               status,
-              status == '上课中'
-                  ? colors.primaryContainer
-                  : colors.surfaceContainerHighest,
-              status == '上课中'
-                  ? colors.onPrimaryContainer
-                  : colors.onSurfaceVariant,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: active
+                    ? colors.onPrimaryContainer
+                    : colors.onSurfaceVariant,
+              ),
             ),
             if (slot.adjustment != null)
-              _badge(
+              Text(
                 '已调课',
-                colors.secondaryContainer,
-                colors.onSecondaryContainer,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colors.primary,
+                ),
               ),
           ],
         ),
       ],
     );
-    return Card(
+    return Column(
       key: ValueKey('daily-course-${slot.course.id}-${slot.sourceWeek}'),
-      margin: const EdgeInsets.only(bottom: 12),
-      elevation: 0,
-      color: ended ? colors.surfaceContainerLow : colors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: colors.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: AppPressable(
-        onTap: () => _showDetail(slot),
-        onLongPress: widget.onCourseLongPress == null
-            ? null
-            : () => widget.onCourseLongPress!(slot.course, slot.sourceWeek),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-              if (scale > 1.6 || (constraints.maxWidth < 270 && scale > 1.2)) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [timeColumn, const Divider(height: 24), details],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(width: 78 * scale, child: timeColumn),
-                  Container(
-                    width: 1,
-                    height: 100 * scale,
-                    margin: const EdgeInsets.symmetric(horizontal: 12),
-                    color: colors.outlineVariant,
-                  ),
-                  Expanded(child: details),
-                ],
-              );
-            },
+      children: [
+        Material(
+          type: MaterialType.transparency,
+          child: AppPressable(
+            onTap: () => _showDetail(slot),
+            onLongPress: widget.onCourseLongPress == null
+                ? null
+                : () => widget.onCourseLongPress!(slot.course, slot.sourceWeek),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 13),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+                  if (scale > 1.6 || constraints.maxWidth < 250) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [times, const SizedBox(height: 10), details],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(width: 60 * scale, child: times),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(2, 6, 12, 0),
+                        child: Icon(
+                          Icons.circle,
+                          size: 7,
+                          color: active
+                              ? colors.primary
+                              : colors.outlineVariant,
+                        ),
+                      ),
+                      Expanded(child: details),
+                    ],
+                  );
+                },
+              ),
+            ),
           ),
         ),
-      ),
+        Divider(
+          height: 1,
+          indent: 8,
+          endIndent: 8,
+          color: colors.outlineVariant.withValues(alpha: .40),
+        ),
+      ],
     );
   }
 
@@ -550,15 +549,6 @@ class DailyCalendarViewState extends State<DailyCalendarView>
         ),
       ),
     ],
-  );
-
-  Widget _badge(String text, Color background, Color foreground) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-    decoration: BoxDecoration(
-      color: background,
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: Text(text, style: TextStyle(fontSize: 12, color: foreground)),
   );
 
   void _showDetail(TimetableSlot slot) {

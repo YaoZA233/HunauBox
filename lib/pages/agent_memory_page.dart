@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../widgets/top_fade_scroll_view.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/agent_models.dart';
@@ -149,7 +151,9 @@ class AgentMemoryPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final store = ref.watch(agentMemoriesProvider);
     final colors = Theme.of(context).colorScheme;
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text('Agent 记忆'),
         actions: [
@@ -172,126 +176,138 @@ class AgentMemoryPage extends ConsumerWidget {
         ],
       ),
       body: !store.loaded
-          ? const Center(child: CampusLoadingMark(size: 36))
-          : store.loadError != null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(store.loadError!, textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: store.retryLoad,
-                      child: const Text('重试加载'),
-                    ),
-                  ],
-                ),
-              ),
+          ? Padding(
+              padding: EdgeInsets.only(top: topInset),
+              child: const Center(child: CampusLoadingMark(size: 36)),
             )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-              children: [
-                AppCard(
-                  variant: AppCardVariant.filled,
+          : store.loadError != null
+          ? Padding(
+              padding: EdgeInsets.only(top: topInset),
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.privacy_tip_outlined,
-                            color: colors.primary,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              '你自己管理 Agent 的长期记忆',
-                              style: Theme.of(context).textTheme.titleSmall
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        '记忆只保存在本机。每次向模型发送消息时，它都会随上下文发送给你配置的模型服务；Agent 不会自动新增记忆。登出时会一并清除。',
+                      Text(store.loadError!, textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        onPressed: store.retryLoad,
+                        child: const Text('重试加载'),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
-                if (store.saveError != null) ...[
+              ),
+            )
+          : TopFadeScrollView(
+              topInset: topInset,
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(16, topInset + 14, 16, 28),
+                children: [
                   AppCard(
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            store.saveError!,
-                            style: TextStyle(color: colors.error),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: store.retrySave,
-                          child: const Text('重试保存'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (store.items.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 50),
+                    variant: AppCardVariant.filled,
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.psychology_outlined, size: 46),
-                        SizedBox(height: 12),
-                        Text('还没有保存记忆'),
-                        SizedBox(height: 6),
-                        Text('添加回答偏好、长期目标或其他希望 Agent 记住的内容。'),
-                      ],
-                    ),
-                  )
-                else ...[
-                  Text(
-                    '已保存 ${store.items.length}/${AgentMemoryStore.maxItems}',
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                  const SizedBox(height: 8),
-                  ...store.items.map(
-                    (item) => Padding(
-                      padding: const EdgeInsets.only(bottom: 9),
-                      child: AppCard(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        Row(
                           children: [
-                            Expanded(child: SelectableText(item.content)),
-                            PopupMenuButton<String>(
-                              tooltip: '记忆操作',
-                              onSelected: (action) {
-                                if (action == 'edit') {
-                                  _editMemory(context, ref, item: item);
-                                } else if (action == 'delete') {
-                                  _deleteMemory(context, ref, item);
-                                }
-                              },
-                              itemBuilder: (context) => const [
-                                PopupMenuItem(value: 'edit', child: Text('编辑')),
-                                PopupMenuItem(
-                                  value: 'delete',
-                                  child: Text('删除'),
-                                ),
-                              ],
+                            Icon(
+                              Icons.privacy_tip_outlined,
+                              color: colors.primary,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                '你自己管理 Agent 的长期记忆',
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
                             ),
                           ],
                         ),
-                      ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          '记忆只保存在本机。每次向模型发送消息时，它都会随上下文发送给你配置的模型服务；Agent 不会自动新增记忆。登出时会一并清除。',
+                        ),
+                      ],
                     ),
                   ),
+                  const SizedBox(height: 14),
+                  if (store.saveError != null) ...[
+                    AppCard(
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              store.saveError!,
+                              style: TextStyle(color: colors.error),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: store.retrySave,
+                            child: const Text('重试保存'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (store.items.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 50),
+                      child: Column(
+                        children: [
+                          Icon(Icons.psychology_outlined, size: 46),
+                          SizedBox(height: 12),
+                          Text('还没有保存记忆'),
+                          SizedBox(height: 6),
+                          Text('添加回答偏好、长期目标或其他希望 Agent 记住的内容。'),
+                        ],
+                      ),
+                    )
+                  else ...[
+                    Text(
+                      '已保存 ${store.items.length}/${AgentMemoryStore.maxItems}',
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    const SizedBox(height: 8),
+                    ...store.items.map(
+                      (item) => Padding(
+                        padding: const EdgeInsets.only(bottom: 9),
+                        child: AppCard(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: SelectableText(item.content)),
+                              PopupMenuButton<String>(
+                                tooltip: '记忆操作',
+                                onSelected: (action) {
+                                  if (action == 'edit') {
+                                    _editMemory(context, ref, item: item);
+                                  } else if (action == 'delete') {
+                                    _deleteMemory(context, ref, item);
+                                  }
+                                },
+                                itemBuilder: (context) => const [
+                                  PopupMenuItem(
+                                    value: 'edit',
+                                    child: Text('编辑'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'delete',
+                                    child: Text('删除'),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
     );
   }

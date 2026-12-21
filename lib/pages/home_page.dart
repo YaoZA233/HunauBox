@@ -11,6 +11,7 @@ import '../models/quick_action_item.dart';
 import '../providers/homework_provider.dart';
 import '../providers/notice_provider.dart';
 import '../providers/campus_api_provider.dart';
+import '../providers/background_provider.dart';
 import '../services/auth_guard.dart';
 import '../services/course_schedule_service.dart';
 import '../services/secure_storage_helper.dart';
@@ -386,6 +387,7 @@ class _HomePageState extends ConsumerState<HomePage>
     super.build(context);
     final displayCourse = _currentCourse ?? _nextCourse;
     final colors = Theme.of(context).colorScheme;
+    final hasBackground = ref.watch(appBackgroundProvider).hasImage;
 
     return CustomScrollView(
       slivers: [
@@ -423,10 +425,10 @@ class _HomePageState extends ConsumerState<HomePage>
                 ],
               ),
               const SizedBox(height: 22),
-              _buildScheduleHero(displayCourse),
+              _buildScheduleHero(displayCourse, hasBackground: hasBackground),
               if (_hitokotoText.isNotEmpty) ...[
                 const SizedBox(height: 26),
-                _buildStatement(),
+                _buildStatement(hasBackground: hasBackground),
               ],
               const SizedBox(height: 30),
               Row(
@@ -463,17 +465,15 @@ class _HomePageState extends ConsumerState<HomePage>
                       .whereType<QuickActionItem>()
                       .toList();
 
-                  return Container(
+                  return AppCard(
+                    variant: hasBackground
+                        ? AppCardVariant.transparent
+                        : AppCardVariant.filled,
+                    color: hasBackground ? null : colors.surface,
+                    borderRadius: BorderRadius.circular(24),
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.sm,
                       vertical: AppSpacing.md,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.surface,
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: colors.outlineVariant.withValues(alpha: 0.48),
-                      ),
                     ),
                     child: GridView.builder(
                       shrinkWrap: true,
@@ -570,13 +570,18 @@ class _HomePageState extends ConsumerState<HomePage>
     );
   }
 
-  Widget _buildScheduleHero(CourseModel? course) {
+  Widget _buildScheduleHero(
+    CourseModel? course, {
+    required bool hasBackground,
+  }) {
     final colors = Theme.of(context).colorScheme;
     final hasSemester = _firstWeekMonday != null;
     final progress = (_progressPercent / 100).clamp(0.0, 1.0);
 
     return AppCard(
-      variant: AppCardVariant.elevated,
+      variant: hasBackground
+          ? AppCardVariant.transparent
+          : AppCardVariant.elevated,
       borderRadius: BorderRadius.circular(26),
       padding: const EdgeInsets.all(AppSpacing.xl),
       child: Column(
@@ -642,7 +647,9 @@ class _HomePageState extends ConsumerState<HomePage>
             decoration: BoxDecoration(
               border: Border(
                 top: BorderSide(
-                  color: colors.outlineVariant.withValues(alpha: 0.4),
+                  color: hasBackground
+                      ? Colors.transparent
+                      : colors.outlineVariant.withValues(alpha: 0.4),
                   width: 0.8,
                 ),
               ),
@@ -722,10 +729,12 @@ class _HomePageState extends ConsumerState<HomePage>
     );
   }
 
-  Widget _buildStatement() {
+  Widget _buildStatement({required bool hasBackground}) {
     final colors = Theme.of(context).colorScheme;
     return AppCard(
-      variant: AppCardVariant.filled,
+      variant: hasBackground
+          ? AppCardVariant.transparent
+          : AppCardVariant.filled,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.lg,
         vertical: AppSpacing.md,
@@ -1002,6 +1011,7 @@ class _HomePageState extends ConsumerState<HomePage>
     required bool hasCourse,
   }) {
     final colors = Theme.of(context).colorScheme;
+    final hasBackground = ref.watch(appBackgroundProvider).hasImage;
     final hasSemester = _firstWeekMonday != null;
     final progress = (_progressPercent / 100).clamp(0.0, 1.0);
     return ClipRRect(
@@ -1011,13 +1021,17 @@ class _HomePageState extends ConsumerState<HomePage>
         child: Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: colors.surfaceContainerLowest,
+            color: colors.surfaceContainerLowest.withValues(
+              alpha: hasBackground ? 0.58 : 1,
+            ),
             borderRadius: BorderRadius.circular(16),
             border: Border(
-              left: BorderSide(color: colors.primary, width: 4),
-              top: BorderSide(color: colors.outlineVariant),
-              right: BorderSide(color: colors.outlineVariant),
-              bottom: BorderSide(color: colors.outlineVariant),
+              left: BorderSide(
+                color: colors.primary.withValues(
+                  alpha: hasBackground ? 0.8 : 1,
+                ),
+                width: 3,
+              ),
             ),
           ),
           child: ConstrainedBox(
@@ -1088,16 +1102,19 @@ class _HomePageState extends ConsumerState<HomePage>
                     ],
                   ),
                 ),
-                const SizedBox(width: 16),
-                SizedBox(
-                  height: 112,
-                  child: VerticalDivider(
-                    width: 1,
-                    thickness: 1,
-                    color: colors.outlineVariant,
+                if (!hasBackground) ...[
+                  const SizedBox(width: 16),
+                  SizedBox(
+                    height: 112,
+                    child: VerticalDivider(
+                      width: 1,
+                      thickness: 1,
+                      color: colors.outlineVariant,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 16),
+                  const SizedBox(width: 16),
+                ] else
+                  const SizedBox(width: 20),
                 SizedBox(
                   width: 92,
                   child: Column(

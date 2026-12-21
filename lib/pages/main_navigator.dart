@@ -67,32 +67,38 @@ class MainNavigator extends ConsumerWidget {
     final agentEnabled = ref.watch(agentSettingsProvider).config.enabled;
 
     return Scaffold(
-      // Keep a muted surface behind the rail so its translucent material has
-      // something to separate from the white content panel.
+      // Let the shared wallpaper remain visible through both home surfaces.
       backgroundColor: hasBackground
           ? Colors.transparent
           : colors.surfaceContainerHighest,
-      body: Row(
+      body: Stack(
+        fit: StackFit.expand,
         children: [
-          SizedBox(
-            width: 78,
-            child: CampusNavigationRail(
-              agentEnabled: agentEnabled,
-              onChanged: (index) => _openDestination(context, ref, index),
-            ),
-          ),
-          Expanded(
-            child: ClipRRect(
-              borderRadius: const BorderRadius.horizontal(
-                left: Radius.circular(24),
+          Row(
+            children: [
+              SizedBox(
+                width: 78,
+                child: CampusNavigationRail(
+                  agentEnabled: agentEnabled,
+                  backgroundMaterial: hasBackground,
+                  onChanged: (index) => _openDestination(context, ref, index),
+                ),
               ),
-              child: ColoredBox(
-                color: hasBackground
-                    ? colors.surface.withValues(alpha: 0.72)
-                    : colors.surfaceContainerHighest,
-                child: const _SwipeableHomePanel(),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(0, 10, 8, 10),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(34),
+                    child: ColoredBox(
+                      color: hasBackground
+                          ? Colors.transparent
+                          : colors.surface,
+                      child: const _SwipeableHomePanel(),
+                    ),
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
         ],
       ),
@@ -167,11 +173,13 @@ class CampusNavigationRail extends StatelessWidget {
     required this.onChanged,
     required this.agentEnabled,
     this.showSystemStatus = true,
+    this.backgroundMaterial = false,
   });
 
   final ValueChanged<int> onChanged;
   final bool agentEnabled;
   final bool showSystemStatus;
+  final bool backgroundMaterial;
 
   @override
   Widget build(BuildContext context) {
@@ -183,19 +191,9 @@ class CampusNavigationRail extends StatelessWidget {
         filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: colors.surfaceContainerHighest.withValues(alpha: 0.78),
-            border: Border(
-              right: BorderSide(
-                color: colors.outlineVariant.withValues(alpha: 0.9),
-              ),
+            color: colors.surfaceContainerHighest.withValues(
+              alpha: backgroundMaterial ? 0.14 : 1,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: colors.shadow.withValues(alpha: 0.08),
-                blurRadius: 16,
-                offset: const Offset(2, 0),
-              ),
-            ],
           ),
           child: SafeArea(
             child: Padding(

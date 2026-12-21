@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
+import '../widgets/top_fade_scroll_view.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/campus_api_provider.dart';
@@ -156,7 +157,9 @@ class _BalanceInsightsPageState extends ConsumerState<BalanceInsightsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text('校园卡与电费记录'),
         actions: [
@@ -183,56 +186,61 @@ class _BalanceInsightsPageState extends ConsumerState<BalanceInsightsPage> {
               title: '请先登录校园账号',
               message: '登录后会在每次成功查询余额时记录快照。',
             )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              children: [
-                _IntroCard(hasError: loadError != null),
-                const SizedBox(height: 18),
-                _RangePicker(
-                  value: _rangeDays,
-                  onChanged: (days) {
-                    setState(() => _rangeDays = days);
-                    final currentUser = user;
-                    if (currentUser != null) {
-                      _loadCardTransactions(currentUser);
-                    }
-                  },
-                ),
-                const SizedBox(height: 14),
-                _CardSpendingSummary(
-                  records: _cardTransactions,
-                  loading: _transactionsLoading,
-                  error: _transactionsError,
-                  rangeLabel: _rangeDays == null
-                      ? '近90天流水（接口上限）'
-                      : '近 $_rangeDays 天流水',
-                  parseAmount: service.parseAmount,
-                  onRetry: () {
-                    final currentUser = user;
-                    if (currentUser != null) {
-                      _loadCardTransactions(currentUser);
-                    }
-                  },
-                ),
-                const SizedBox(height: 14),
-                for (final entry in series.entries) ...[
-                  _BalanceHistoryCard(
-                    key: ValueKey('${entry.key}_$_rangeDays'),
-                    title: entry.key,
-                    points: _pointsInRange(entry.value),
-                    rangeLabel: _rangeDays == null ? '全部记录' : '近 $_rangeDays 天',
-                    isCampusCard: entry.key == '校园卡',
+          : TopFadeScrollView(
+              topInset: topInset,
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(16, topInset + 8, 16, 32),
+                children: [
+                  _IntroCard(hasError: loadError != null),
+                  const SizedBox(height: 18),
+                  _RangePicker(
+                    value: _rangeDays,
+                    onChanged: (days) {
+                      setState(() => _rangeDays = days);
+                      final currentUser = user;
+                      if (currentUser != null) {
+                        _loadCardTransactions(currentUser);
+                      }
+                    },
                   ),
                   const SizedBox(height: 14),
-                ],
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(4, 2, 4, 8),
-                  child: Text(
-                    '余额变化仅根据本机保存的查询快照计算。余额减少可能来自消费或用电，余额增加可能来自充值、退款等；记录不完整时，统计也会不完整。',
-                    style: TextStyle(fontSize: 12, height: 1.45),
+                  _CardSpendingSummary(
+                    records: _cardTransactions,
+                    loading: _transactionsLoading,
+                    error: _transactionsError,
+                    rangeLabel: _rangeDays == null
+                        ? '近90天流水（接口上限）'
+                        : '近 $_rangeDays 天流水',
+                    parseAmount: service.parseAmount,
+                    onRetry: () {
+                      final currentUser = user;
+                      if (currentUser != null) {
+                        _loadCardTransactions(currentUser);
+                      }
+                    },
                   ),
-                ),
-              ],
+                  const SizedBox(height: 14),
+                  for (final entry in series.entries) ...[
+                    _BalanceHistoryCard(
+                      key: ValueKey('${entry.key}_$_rangeDays'),
+                      title: entry.key,
+                      points: _pointsInRange(entry.value),
+                      rangeLabel: _rangeDays == null
+                          ? '全部记录'
+                          : '近 $_rangeDays 天',
+                      isCampusCard: entry.key == '校园卡',
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(4, 2, 4, 8),
+                    child: Text(
+                      '余额变化仅根据本机保存的查询快照计算。余额减少可能来自消费或用电，余额增加可能来自充值、退款等；记录不完整时，统计也会不完整。',
+                      style: TextStyle(fontSize: 12, height: 1.45),
+                    ),
+                  ),
+                ],
+              ),
             ),
     );
   }

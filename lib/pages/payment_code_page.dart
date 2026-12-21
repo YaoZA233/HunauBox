@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../widgets/top_fade_scroll_view.dart';
 import '../providers/campus_api_provider.dart';
 import '../services/app_logger.dart';
 import '../widgets/payment_result_sheet.dart';
@@ -83,9 +84,7 @@ class _PaymentCodePageState extends ConsumerState<PaymentCodePage>
           .read(campusApiProvider)
           .campusCard
           .fetchPaymentCode();
-      final bytes = data.qrBase64.isEmpty
-          ? null
-          : base64Decode(data.qrBase64);
+      final bytes = data.qrBase64.isEmpty ? null : base64Decode(data.qrBase64);
       if (bytes == null || data.paycode.isEmpty) {
         throw Exception('解析付款码页面失败');
       }
@@ -214,7 +213,9 @@ class _PaymentCodePageState extends ConsumerState<PaymentCodePage>
     final qrSize = (MediaQuery.sizeOf(context).width - 72)
         .clamp(220.0, 300.0)
         .toDouble();
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text('校园卡付款码'),
         actions: [
@@ -227,9 +228,10 @@ class _PaymentCodePageState extends ConsumerState<PaymentCodePage>
           ),
         ],
       ),
-      body: SafeArea(
+      body: TopFadeScrollView(
+        topInset: topInset,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
+          padding: EdgeInsets.fromLTRB(24, topInset + 20, 24, 28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -251,9 +253,8 @@ class _PaymentCodePageState extends ConsumerState<PaymentCodePage>
                         const SizedBox(height: 2),
                         Text(
                           '付款码',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: colors.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -303,9 +304,7 @@ class _PaymentCodePageState extends ConsumerState<PaymentCodePage>
               ),
               const SizedBox(height: 20),
               Text(
-                _error != null && _qrBytes == null
-                    ? _error!
-                    : '请将二维码对准扫码设备',
+                _error != null && _qrBytes == null ? _error! : '请将二维码对准扫码设备',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: _error != null && _qrBytes == null
@@ -342,8 +341,8 @@ class _PaymentCodePageState extends ConsumerState<PaymentCodePage>
                 const SizedBox(height: 8),
                 Center(
                   child: TextButton.icon(
-                  onPressed: () => _loadPaymentCode(),
-                  icon: const Icon(Icons.refresh),
+                    onPressed: () => _loadPaymentCode(),
+                    icon: const Icon(Icons.refresh),
                     label: const Text('重新获取'),
                   ),
                 ),
@@ -360,9 +359,8 @@ class _PaymentCodePageState extends ConsumerState<PaymentCodePage>
                         children: [
                           Text(
                             '校园卡余额',
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colors.onSurfaceVariant),
                           ),
                           const SizedBox(height: 3),
                           Text(

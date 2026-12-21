@@ -1,5 +1,7 @@
 import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
+
+import '../widgets/top_fade_scroll_view.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -57,7 +59,9 @@ class _DormServicePageState extends ConsumerState<DormServicePage> {
 
   @override
   Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text('学生公寓'),
         actions: [
@@ -74,72 +78,78 @@ class _DormServicePageState extends ConsumerState<DormServicePage> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CampusLoadingMark(size: 36));
+            return Padding(
+              padding: EdgeInsets.only(top: topInset),
+              child: const Center(child: CampusLoadingMark(size: 36)),
+            );
           }
 
           if (snapshot.hasError || !snapshot.hasData) {
             return _buildError(snapshot.error?.toString() ?? '加载失败');
           }
 
-          return RefreshIndicator(
-            onRefresh: _refresh,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-              children: [
-                _buildHeader(snapshot.data!),
-                const SizedBox(height: 20),
-                _InfoTile(
-                  icon: Icons.apartment_outlined,
-                  title: '宿舍楼',
-                  value: snapshot.data!.building?.isNotEmpty == true
-                      ? snapshot.data!.building!
-                      : '暂无',
-                ),
-                _InfoTile(
-                  icon: Icons.layers_outlined,
-                  title: '楼层',
-                  value: snapshot.data!.floor?.isNotEmpty == true
-                      ? snapshot.data!.floor!
-                      : '暂无',
-                ),
-                _InfoTile(
-                  icon: Icons.meeting_room_outlined,
-                  title: '房间',
-                  value: snapshot.data!.room?.isNotEmpty == true
-                      ? snapshot.data!.room!
-                      : '暂无',
-                ),
-                _InfoTile(
-                  icon: Icons.bed_outlined,
-                  title: '床号',
-                  value: snapshot.data!.bed?.isNotEmpty == true
-                      ? snapshot.data!.bed!
-                      : '暂无',
-                ),
-                if (snapshot.data!.isAssigned &&
-                    snapshot.data!.fullAddress.trim().isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  FilledButton.tonalIcon(
-                    onPressed: () async {
-                      await Clipboard.setData(
-                        ClipboardData(text: snapshot.data!.fullAddress),
-                      );
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('完整住宿地址已复制')),
-                      );
-                    },
-                    icon: const Icon(Icons.copy_all_outlined),
-                    label: const Text('复制完整住宿地址'),
+          return TopFadeScrollView(
+            topInset: topInset,
+            child: RefreshIndicator(
+              onRefresh: _refresh,
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(20, topInset + 16, 20, 32),
+                children: [
+                  _buildHeader(snapshot.data!),
+                  const SizedBox(height: 20),
+                  _InfoTile(
+                    icon: Icons.apartment_outlined,
+                    title: '宿舍楼',
+                    value: snapshot.data!.building?.isNotEmpty == true
+                        ? snapshot.data!.building!
+                        : '暂无',
+                  ),
+                  _InfoTile(
+                    icon: Icons.layers_outlined,
+                    title: '楼层',
+                    value: snapshot.data!.floor?.isNotEmpty == true
+                        ? snapshot.data!.floor!
+                        : '暂无',
+                  ),
+                  _InfoTile(
+                    icon: Icons.meeting_room_outlined,
+                    title: '房间',
+                    value: snapshot.data!.room?.isNotEmpty == true
+                        ? snapshot.data!.room!
+                        : '暂无',
+                  ),
+                  _InfoTile(
+                    icon: Icons.bed_outlined,
+                    title: '床号',
+                    value: snapshot.data!.bed?.isNotEmpty == true
+                        ? snapshot.data!.bed!
+                        : '暂无',
+                  ),
+                  if (snapshot.data!.isAssigned &&
+                      snapshot.data!.fullAddress.trim().isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    FilledButton.tonalIcon(
+                      onPressed: () async {
+                        await Clipboard.setData(
+                          ClipboardData(text: snapshot.data!.fullAddress),
+                        );
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('完整住宿地址已复制')),
+                        );
+                      },
+                      icon: const Icon(Icons.copy_all_outlined),
+                      label: const Text('复制完整住宿地址'),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    onPressed: _openWebFallback,
+                    icon: const Icon(Icons.open_in_browser_rounded),
+                    label: const Text('打开网页核对'),
                   ),
                 ],
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: _openWebFallback,
-                  icon: const Icon(Icons.open_in_browser_rounded),
-                  label: const Text('打开网页核对'),
-                ),
-              ],
+              ),
             ),
           );
         },

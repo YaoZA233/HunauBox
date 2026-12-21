@@ -11,6 +11,7 @@ import '../services/agent_conversation_store.dart';
 import '../services/agent_memory_store.dart';
 import '../services/secure_storage_helper.dart';
 import 'about_page.dart';
+import '../widgets/top_fade_scroll_view.dart';
 import 'help_feedback_page.dart';
 import 'settings_page.dart';
 
@@ -89,140 +90,145 @@ class ProfilePage extends StatelessWidget {
         ? studentId!
         : '暂未获取';
 
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(title: const Text('个人中心'), centerTitle: false),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: colors.outlineVariant),
-            ),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 30,
-                  backgroundColor: colors.primaryContainer,
-                  backgroundImage: hasAvatar
-                      ? FileImage(File(avatarUrl!))
-                      : null,
-                  child: hasAvatar
-                      ? null
-                      : Icon(
-                          Icons.person_outline_rounded,
-                          size: 30,
-                          color: colors.onPrimaryContainer,
-                        ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        displayName,
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          color: colors.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        isLoggedIn
-                            ? '学号 $displayStudentId'
-                            : '登录后使用校园服务，设置无需登录',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+      body: TopFadeScrollView(
+        topInset: topInset,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(20, topInset + 12, 20, 28),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: colors.outlineVariant),
+              ),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 30,
+                    backgroundColor: colors.primaryContainer,
+                    backgroundImage: hasAvatar
+                        ? FileImage(File(avatarUrl!))
+                        : null,
+                    child: hasAvatar
+                        ? null
+                        : Icon(
+                            Icons.person_outline_rounded,
+                            size: 30,
+                            color: colors.onPrimaryContainer,
+                          ),
                   ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 28),
-          Text(
-            '账户与服务',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: colors.onSurface,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Container(
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: colors.outlineVariant),
-            ),
-            child: Column(
-              children: [
-                _ProfileMenuItem(
-                  icon: Icons.settings_outlined,
-                  title: '设置',
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const SettingsPage(),
-                      ),
-                    );
-                  },
-                ),
-                Divider(height: 1, indent: 60, color: colors.outlineVariant),
-                _ProfileMenuItem(
-                  icon: Icons.info_outline_rounded,
-                  title: '关于应用',
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const AboutPage()),
-                    );
-                  },
-                ),
-                Divider(height: 1, indent: 60, color: colors.outlineVariant),
-                _ProfileMenuItem(
-                  icon: Icons.help_outline_rounded,
-                  title: '帮助与反馈',
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const HelpFeedbackPage(),
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 36),
-          OutlinedButton.icon(
-            onPressed: isLoggedIn ? () => _handleLogout(context) : onLogin,
-            icon: Icon(
-              isLoggedIn ? Icons.logout_rounded : Icons.login_rounded,
-              size: 19,
-            ),
-            label: Text(isLoggedIn ? '退出登录' : '登录校园账号'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: colors.error,
-              side: BorderSide(color: colors.error.withValues(alpha: 0.45)),
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          displayName,
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: colors.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          isLoggedIn
+                              ? '学号 $displayStudentId'
+                              : '登录后使用校园服务，设置无需登录',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-        ],
+            const SizedBox(height: 28),
+            Text(
+              '账户与服务',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: colors.onSurface,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: colors.outlineVariant),
+              ),
+              child: Column(
+                children: [
+                  _ProfileMenuItem(
+                    icon: Icons.settings_outlined,
+                    title: '设置',
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const SettingsPage(),
+                        ),
+                      );
+                    },
+                  ),
+                  Divider(height: 1, indent: 60, color: colors.outlineVariant),
+                  _ProfileMenuItem(
+                    icon: Icons.info_outline_rounded,
+                    title: '关于应用',
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const AboutPage()),
+                      );
+                    },
+                  ),
+                  Divider(height: 1, indent: 60, color: colors.outlineVariant),
+                  _ProfileMenuItem(
+                    icon: Icons.help_outline_rounded,
+                    title: '帮助与反馈',
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const HelpFeedbackPage(),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 36),
+            OutlinedButton.icon(
+              onPressed: isLoggedIn ? () => _handleLogout(context) : onLogin,
+              icon: Icon(
+                isLoggedIn ? Icons.logout_rounded : Icons.login_rounded,
+                size: 19,
+              ),
+              label: Text(isLoggedIn ? '退出登录' : '登录校园账号'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: colors.error,
+                side: BorderSide(color: colors.error.withValues(alpha: 0.45)),
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
       ),
     );
   }

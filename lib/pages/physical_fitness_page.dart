@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../widgets/top_fade_scroll_view.dart';
 import '../models/app_constants.dart';
 import '../services/fitness_cache_store.dart';
 import '../services/physical_fitness_service.dart';
@@ -369,9 +370,11 @@ class _PhysicalFitnessPageState extends State<PhysicalFitnessPage> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
 
     if (_result != null) {
       return Scaffold(
+        extendBodyBehindAppBar: true,
         appBar: AppBar(
           title: const Text('体测成绩'),
           actions: [
@@ -441,22 +444,30 @@ class _PhysicalFitnessPageState extends State<PhysicalFitnessPage> {
           ],
         ),
         body: _loading
-            ? const Center(child: CampusLoadingMark(size: 42))
-            : RefreshIndicator(
-                onRefresh: () async => _showReauthSheet(),
-                child: _FitnessResultView(
-                  result: _result!,
-                  studentId: _student.text.trim(),
-                  selectedYear: _selectedYear,
-                  updatedAt: _cachedUpdatedAt,
-                  errorMessage: _error,
-                  onYearChanged: _changeYear,
+            ? Padding(
+                padding: EdgeInsets.only(top: topInset),
+                child: const Center(child: CampusLoadingMark(size: 42)),
+              )
+            : TopFadeScrollView(
+                topInset: topInset,
+                child: RefreshIndicator(
+                  onRefresh: () async => _showReauthSheet(),
+                  child: _FitnessResultView(
+                    result: _result!,
+                    studentId: _student.text.trim(),
+                    selectedYear: _selectedYear,
+                    updatedAt: _cachedUpdatedAt,
+                    errorMessage: _error,
+                    onYearChanged: _changeYear,
+                    topInset: topInset,
+                  ),
                 ),
               ),
       );
     }
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text('大学生体测查询'),
         actions: [
@@ -479,197 +490,204 @@ class _PhysicalFitnessPageState extends State<PhysicalFitnessPage> {
             ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-        children: [
-          _NoticeCard(colors: colors),
-          const SizedBox(height: 20),
-          AppCard(
-            variant: AppCardVariant.outlined,
-            padding: const EdgeInsets.all(AppSpacing.xl),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: colors.primaryContainer.withValues(alpha: 0.5),
-                        borderRadius: AppRadius.roundedMd,
-                      ),
-                      child: Icon(
-                        Icons.directions_run_rounded,
-                        color: colors.primary,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '体测系统身份验证',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
+      body: TopFadeScrollView(
+        topInset: topInset,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(20, topInset + 16, 20, 32),
+          children: [
+            _NoticeCard(colors: colors),
+            const SizedBox(height: 20),
+            AppCard(
+              variant: AppCardVariant.outlined,
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: colors.primaryContainer.withValues(alpha: 0.5),
+                          borderRadius: AppRadius.roundedMd,
                         ),
-                        Text(
-                          '使用学号及体测独立密码登录',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: colors.onSurfaceVariant),
+                        child: Icon(
+                          Icons.directions_run_rounded,
+                          color: colors.primary,
                         ),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                TextField(
-                  controller: _student,
-                  keyboardType: TextInputType.number,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: '学号',
-                    hintText: '请输入您的学号',
-                    prefixIcon: Icon(Icons.badge_outlined),
+                      ),
+                      const SizedBox(width: 12),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '体测系统身份验证',
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          Text(
+                            '使用学号及体测独立密码登录',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colors.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: _password,
-                  obscureText: _obscurePassword,
-                  textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(
-                    labelText: '体测系统密码',
-                    hintText: '体测专用密码（非学习通密码）',
-                    prefixIcon: const Icon(Icons.lock_outline_rounded),
-                    suffixIcon: IconButton(
-                      tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
-                      onPressed: () =>
-                          setState(() => _obscurePassword = !_obscurePassword),
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                      ),
+                  const SizedBox(height: 20),
+                  TextField(
+                    controller: _student,
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(
+                      labelText: '学号',
+                      hintText: '请输入您的学号',
+                      prefixIcon: Icon(Icons.badge_outlined),
                     ),
                   ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _captcha,
-                        textCapitalization: TextCapitalization.characters,
-                        textInputAction: TextInputAction.done,
-                        onSubmitted: (_) => _loading ? null : _login(),
-                        decoration: const InputDecoration(
-                          labelText: '图片验证码',
-                          hintText: '输入图形码',
-                          prefixIcon: Icon(Icons.verified_user_outlined),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: _password,
+                    obscureText: _obscurePassword,
+                    textInputAction: TextInputAction.next,
+                    decoration: InputDecoration(
+                      labelText: '体测系统密码',
+                      hintText: '体测专用密码（非学习通密码）',
+                      prefixIcon: const Icon(Icons.lock_outline_rounded),
+                      suffixIcon: IconButton(
+                        tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
+                        onPressed: () => setState(
+                          () => _obscurePassword = !_obscurePassword,
+                        ),
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    SizedBox(
-                      width: 116,
-                      height: 56,
-                      child: Material(
-                        color: colors.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(10),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: _captchaLoading ? null : _refreshCaptcha,
-                          child: _captchaLoading || _captchaImage == null
-                              ? Center(
-                                  child: _captchaLoading
-                                      ? const CampusLoadingMark(size: 22)
-                                      : const Icon(
-                                          Icons.image_not_supported_outlined,
-                                        ),
-                                )
-                              : Image.memory(_captchaImage!, fit: BoxFit.fill),
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: '换一张',
-                      onPressed: _captchaLoading ? null : _refreshCaptcha,
-                      icon: const Icon(Icons.refresh_rounded),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Checkbox(
-                      value: _rememberCredentials,
-                      onChanged: (val) {
-                        setState(() => _rememberCredentials = val ?? true);
-                      },
-                    ),
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => setState(
-                          () => _rememberCredentials = !_rememberCredentials,
-                        ),
-                        child: Text(
-                          '记住学号与密码（本地安全加密）',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _captcha,
+                          textCapitalization: TextCapitalization.characters,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => _loading ? null : _login(),
+                          decoration: const InputDecoration(
+                            labelText: '图片验证码',
+                            hintText: '输入图形码',
+                            prefixIcon: Icon(Icons.verified_user_outlined),
                           ),
                         ),
                       ),
-                    ),
+                      const SizedBox(width: 10),
+                      SizedBox(
+                        width: 116,
+                        height: 56,
+                        child: Material(
+                          color: colors.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(10),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: _captchaLoading ? null : _refreshCaptcha,
+                            child: _captchaLoading || _captchaImage == null
+                                ? Center(
+                                    child: _captchaLoading
+                                        ? const CampusLoadingMark(size: 22)
+                                        : const Icon(
+                                            Icons.image_not_supported_outlined,
+                                          ),
+                                  )
+                                : Image.memory(
+                                    _captchaImage!,
+                                    fit: BoxFit.fill,
+                                  ),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '换一张',
+                        onPressed: _captchaLoading ? null : _refreshCaptcha,
+                        icon: const Icon(Icons.refresh_rounded),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Checkbox(
+                        value: _rememberCredentials,
+                        onChanged: (val) {
+                          setState(() => _rememberCredentials = val ?? true);
+                        },
+                      ),
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () => setState(
+                            () => _rememberCredentials = !_rememberCredentials,
+                          ),
+                          child: Text(
+                            '记住学号与密码（本地安全加密）',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 10),
+                    _ErrorBanner(message: _error!, onRefresh: _refreshCaptcha),
                   ],
-                ),
-                if (_error != null) ...[
-                  const SizedBox(height: 10),
-                  _ErrorBanner(message: _error!, onRefresh: _refreshCaptcha),
-                ],
-                const SizedBox(height: 18),
-                FilledButton.icon(
-                  onPressed: _loading ? null : _login,
-                  icon: _loading
-                      ? const CampusLoadingMark(size: 18, color: Colors.white)
-                      : const Icon(Icons.arrow_forward_rounded),
-                  label: Text(_loading ? '正在连接学校体测系统...' : '查询体测成绩'),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(52),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: AppRadius.roundedLg,
+                  const SizedBox(height: 18),
+                  FilledButton.icon(
+                    onPressed: _loading ? null : _login,
+                    icon: _loading
+                        ? const CampusLoadingMark(size: 18, color: Colors.white)
+                        : const Icon(Icons.arrow_forward_rounded),
+                    label: Text(_loading ? '正在连接学校体测系统...' : '查询体测成绩'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: AppRadius.roundedLg,
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          Center(
-            child: TextButton.icon(
-              onPressed: () async {
-                final uri = Uri.parse(AppConstants.physicalFitnessScoreUrl);
-                if (await canLaunchUrl(uri)) {
-                  await launchUrl(uri, mode: LaunchMode.externalApplication);
-                }
-              },
-              icon: const Icon(Icons.open_in_browser_rounded, size: 16),
-              label: const Text(
-                '备用通道：在浏览器中打开学校体测系统',
-                style: TextStyle(fontSize: 12.5),
+                ],
               ),
             ),
-          ),
-          Center(
-            child: Text(
-              '湖南农业大学体育艺术学院体测系统接口直连',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: colors.outline),
+            const SizedBox(height: 14),
+            Center(
+              child: TextButton.icon(
+                onPressed: () async {
+                  final uri = Uri.parse(AppConstants.physicalFitnessScoreUrl);
+                  if (await canLaunchUrl(uri)) {
+                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  }
+                },
+                icon: const Icon(Icons.open_in_browser_rounded, size: 16),
+                label: const Text(
+                  '备用通道：在浏览器中打开学校体测系统',
+                  style: TextStyle(fontSize: 12.5),
+                ),
+              ),
             ),
-          ),
-        ],
+            Center(
+              child: Text(
+                '湖南农业大学体育艺术学院体测系统接口直连',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: colors.outline),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -750,6 +768,7 @@ class _FitnessResultView extends StatelessWidget {
     required this.updatedAt,
     required this.errorMessage,
     required this.onYearChanged,
+    required this.topInset,
   });
 
   final PhysicalFitnessResult result;
@@ -758,6 +777,7 @@ class _FitnessResultView extends StatelessWidget {
   final DateTime? updatedAt;
   final String? errorMessage;
   final ValueChanged<String> onYearChanged;
+  final double topInset;
 
   @override
   Widget build(BuildContext context) {
@@ -784,7 +804,7 @@ class _FitnessResultView extends StatelessWidget {
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+      padding: EdgeInsets.fromLTRB(20, topInset + 12, 20, 32),
       children: [
         Row(
           children: [

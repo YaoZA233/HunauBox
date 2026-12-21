@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../providers/campus_api_provider.dart';
 import '../widgets/campus_loading_mark.dart';
+import '../widgets/top_fade_scroll_view.dart';
 
 class CampusCardBillPage extends ConsumerStatefulWidget {
   const CampusCardBillPage({super.key, this.loadBills});
@@ -114,69 +115,77 @@ class _CampusCardBillPageState extends ConsumerState<CampusCardBillPage> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(title: const Text('校园卡账单')),
-      body: RefreshIndicator(
-        onRefresh: _query,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
-          children: [
-            Text('校园卡交易', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 5),
-            Text(
-              '按日期和类型筛选账户流水',
-              style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
-            ),
-            const SizedBox(height: 20),
-            _buildFilters(colors),
-            const SizedBox(height: 22),
-            Row(
-              children: [
-                Text(
-                  '交易记录',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const Spacer(),
-                if (_queried && !_loading && _error == null)
+      body: TopFadeScrollView(
+        topInset: topInset,
+        child: RefreshIndicator(
+          onRefresh: _query,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(20, topInset + 18, 20, 32),
+            children: [
+              Text(
+                '按日期和类型筛选账户流水',
+                style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
+              ),
+              const SizedBox(height: 20),
+              _buildFilters(colors),
+              const SizedBox(height: 22),
+              Row(
+                children: [
                   Text(
-                    '${_records.length} 笔',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: colors.onSurfaceVariant,
+                    '交易记录',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 40),
-                child: Center(child: CampusLoadingMark(size: 36)),
-              )
-            else if (_error != null)
-              _message(context, Icons.cloud_off_outlined, _error!, retry: true)
-            else if (!_queried)
-              _message(
-                context,
-                Icons.manage_search_outlined,
-                '条件已修改，点击“查询账单”查看记录',
-              )
-            else if (_records.isEmpty)
-              _message(context, Icons.receipt_long_outlined, '所选日期和类型下暂无交易记录')
-            else
-              Column(
-                children: [
-                  for (var i = 0; i < _records.length; i++) ...[
-                    _BillRow(record: _records[i], fallback: _type),
-                    if (i < _records.length - 1)
-                      Divider(height: 1, color: colors.outlineVariant),
-                  ],
+                  const Spacer(),
+                  if (_queried && !_loading && _error == null)
+                    Text(
+                      '${_records.length} 笔',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
                 ],
               ),
-          ],
+              const SizedBox(height: 8),
+              if (_loading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 40),
+                  child: Center(child: CampusLoadingMark(size: 36)),
+                )
+              else if (_error != null)
+                _message(
+                  context,
+                  Icons.cloud_off_outlined,
+                  _error!,
+                  retry: true,
+                )
+              else if (!_queried)
+                _message(
+                  context,
+                  Icons.manage_search_outlined,
+                  '条件已修改，点击“查询账单”查看记录',
+                )
+              else if (_records.isEmpty)
+                _message(context, Icons.receipt_long_outlined, '所选日期和类型下暂无交易记录')
+              else
+                Column(
+                  children: [
+                    for (var i = 0; i < _records.length; i++) ...[
+                      _BillRow(record: _records[i], fallback: _type),
+                      if (i < _records.length - 1)
+                        Divider(height: 1, color: colors.outlineVariant),
+                    ],
+                  ],
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -282,9 +291,7 @@ class _BillRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final type = TransactionType.values
-        .where(
-          (t) => t != TransactionType.all && t.value == record.tradeType,
-        )
+        .where((t) => t != TransactionType.all && t.value == record.tradeType)
         .firstOrNull;
     final label =
         type?.label ??

@@ -1,4 +1,9 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../providers/background_provider.dart';
 import 'app_motion.dart';
 
 /// ---------------------------------------------------------------------------
@@ -38,13 +43,13 @@ class AppRadius {
 
 /// ---------------------------------------------------------------------------
 /// AppCard: 现代极简卡片 (参考 Forui FCard 与 TDesign TDCard)
-/// 去除厚重 AI 味毛玻璃，采用极细 1px 微妙边框与克制浅层投影
+/// 常规页面采用轻描边；壁纸模式可按需启用轻薄半透明材质
 /// ---------------------------------------------------------------------------
 
-enum AppCardVariant { outlined, elevated, filled }
+enum AppCardVariant { outlined, elevated, filled, transparent }
 
 /// Shared rounded surface used to give sections a consistent visual boundary.
-class AppCard extends StatelessWidget {
+class AppCard extends ConsumerWidget {
   const AppCard({
     super.key,
     required this.child,
@@ -55,6 +60,7 @@ class AppCard extends StatelessWidget {
     this.borderRadius,
     this.color,
     this.borderColor,
+    this.backgroundMaterial = false,
   });
 
   final Widget child;
@@ -65,47 +71,69 @@ class AppCard extends StatelessWidget {
   final BorderRadius? borderRadius;
   final Color? color;
   final Color? borderColor;
+  final bool backgroundMaterial;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = Theme.of(context).colorScheme;
+    final useBackgroundMaterial =
+        backgroundMaterial && ref.watch(appBackgroundProvider).hasImage;
     final radius = borderRadius ?? AppRadius.roundedXl;
-    final backgroundColor =
+    final baseBackgroundColor =
         color ??
         switch (variant) {
           AppCardVariant.outlined || AppCardVariant.elevated => colors.surface,
           AppCardVariant.filled => colors.surfaceContainerLow,
+          AppCardVariant.transparent => Colors.transparent,
         };
-    final sideColor =
-        borderColor ??
-        switch (variant) {
-          AppCardVariant.outlined => colors.outlineVariant.withValues(
-            alpha: 0.62,
-          ),
-          AppCardVariant.elevated ||
-          AppCardVariant.filled => Colors.transparent,
-        };
+    final backgroundColor = useBackgroundMaterial
+        ? baseBackgroundColor.withValues(
+            alpha: Theme.of(context).brightness == Brightness.dark
+                ? 0.64
+                : 0.58,
+          )
+        : baseBackgroundColor;
+    final sideColor = useBackgroundMaterial
+        ? Colors.transparent
+        : borderColor ??
+              switch (variant) {
+                AppCardVariant.outlined => colors.outlineVariant.withValues(
+                  alpha: 0.62,
+                ),
+                AppCardVariant.elevated ||
+                AppCardVariant.filled ||
+                AppCardVariant.transparent => Colors.transparent,
+              };
     final shape = RoundedRectangleBorder(
       borderRadius: radius,
       side: BorderSide(color: sideColor),
     );
 
-    return Padding(
-      padding: margin ?? EdgeInsets.zero,
-      child: Material(
-        color: backgroundColor,
-        elevation: variant == AppCardVariant.elevated ? 1.5 : 0,
-        shadowColor: colors.shadow.withValues(alpha: 0.12),
-        surfaceTintColor: Colors.transparent,
-        shape: shape,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          customBorder: shape,
-          child: Padding(padding: padding, child: child),
-        ),
+    Widget card = Material(
+      color: backgroundColor,
+      elevation: !useBackgroundMaterial && variant == AppCardVariant.elevated
+          ? 1.5
+          : 0,
+      shadowColor: colors.shadow.withValues(alpha: 0.12),
+      surfaceTintColor: Colors.transparent,
+      shape: shape,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: shape,
+        child: Padding(padding: padding, child: child),
       ),
     );
+    if (useBackgroundMaterial) {
+      card = ClipRRect(
+        borderRadius: radius,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+          child: card,
+        ),
+      );
+    }
+    return Padding(padding: margin ?? EdgeInsets.zero, child: card);
   }
 }
 
@@ -211,6 +239,7 @@ class AppCellGroup extends StatelessWidget {
     super.key,
     this.title,
     required this.cells,
+    this.backgroundMaterial = false,
     this.margin = const EdgeInsets.symmetric(
       horizontal: AppSpacing.lg,
       vertical: AppSpacing.xs,
@@ -219,6 +248,7 @@ class AppCellGroup extends StatelessWidget {
 
   final String? title;
   final List<AppCell> cells;
+  final bool backgroundMaterial;
   final EdgeInsetsGeometry margin;
 
   @override
@@ -244,30 +274,41 @@ class AppCellGroup extends StatelessWidget {
           ],
           ClipRRect(
             borderRadius: AppRadius.roundedXl,
-            child: Container(
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: AppRadius.roundedXl,
-                border: Border.all(
-                  color: colors.outlineVariant.withValues(alpha: 0.62),
-                ),
-              ),
-              child: ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                padding: EdgeInsets.zero,
-                itemCount: cells.length,
-                separatorBuilder: (context, index) => Divider(
-                  height: 1,
-                  thickness: 0.7,
-                  indent: 52,
-                  color: colors.outlineVariant.withValues(alpha: 0.55),
-                ),
-                itemBuilder: (context, index) => cells[index],
-              ),
-            ),
+            child: backgroundMaterial
+                ? BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                    child: _buildCellList(colors, translucent: true),
+                  )
+                : _buildCellList(colors),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildCellList(ColorScheme colors, {bool translucent = false}) {
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surface.withValues(alpha: translucent ? 0.26 : 1),
+        borderRadius: AppRadius.roundedXl,
+        border: translucent
+            ? null
+            : Border.all(color: colors.outlineVariant.withValues(alpha: 0.62)),
+      ),
+      child: ListView.separated(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.zero,
+        itemCount: cells.length,
+        separatorBuilder: (context, index) => Divider(
+          height: 1,
+          thickness: 0.7,
+          indent: 52,
+          color: colors.outlineVariant.withValues(
+            alpha: translucent ? 0.24 : 0.55,
+          ),
+        ),
+        itemBuilder: (context, index) => cells[index],
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../widgets/top_fade_scroll_view.dart';
 import '../widgets/questionnaire_widgets.dart';
 import '../widgets/campus_loading_mark.dart';
 import '../widgets/campus_progress_bar.dart';
@@ -76,9 +77,7 @@ class _QuestionnaireDetailPageState extends State<QuestionnaireDetailPage> {
     } catch (e) {
       if (mounted) {
         setState(
-          () => _error = e is CampusException
-              ? e.message
-              : '暂时无法读取题目，请检查网络后重试',
+          () => _error = e is CampusException ? e.message : '暂时无法读取题目，请检查网络后重试',
         );
       }
     } finally {
@@ -175,19 +174,14 @@ class _QuestionnaireDetailPageState extends State<QuestionnaireDetailPage> {
       _submissionError = null;
     });
     try {
-      await widget.service.submit(
-        detail: detail,
-        answers: Map.of(_answers),
-      );
+      await widget.service.submit(detail: detail, answers: Map.of(_answers));
       if (!mounted) return;
       _message('问卷提交成功');
       await _exit(true);
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _submissionError = e is CampusException
-            ? e.message
-            : '提交失败，请检查网络后重试';
+        _submissionError = e is CampusException ? e.message : '提交失败，请检查网络后重试';
         _requiresStatusCheck =
             e is CampusException && e.code == 'submit_uncertain';
       });
@@ -234,6 +228,7 @@ class _QuestionnaireDetailPageState extends State<QuestionnaireDetailPage> {
         if (!didPop) _handleBack();
       },
       child: Scaffold(
+        extendBodyBehindAppBar: true,
         appBar: AppBar(
           title: Text(widget.item.isSubmitted ? '问卷详情' : '填写问卷'),
           leading: IconButton(
@@ -243,49 +238,65 @@ class _QuestionnaireDetailPageState extends State<QuestionnaireDetailPage> {
           ),
         ),
         body: _loading
-            ? const Center(child: CampusLoadingMark(size: 36))
+            ? Padding(
+                padding: EdgeInsets.only(
+                  top: MediaQuery.paddingOf(context).top + kToolbarHeight,
+                ),
+                child: const Center(child: CampusLoadingMark(size: 36)),
+              )
             : _error != null
-            ? Center(
-                child: SingleChildScrollView(
-                  child: QuestionnaireStatePanel(
-                    icon: Icons.description_outlined,
-                    title: '题目暂未加载',
-                    message: _error!,
-                    action: FilledButton(
-                      onPressed: _load,
-                      child: const Text('重新加载'),
+            ? TopFadeScrollView(
+                topInset: MediaQuery.paddingOf(context).top + kToolbarHeight,
+                child: Center(
+                  child: SingleChildScrollView(
+                    child: QuestionnaireStatePanel(
+                      icon: Icons.description_outlined,
+                      title: '题目暂未加载',
+                      message: _error!,
+                      action: FilledButton(
+                        onPressed: _load,
+                        child: const Text('重新加载'),
+                      ),
                     ),
                   ),
                 ),
               )
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
-                children: [
-                  _header(total),
-                  if (detail != null)
-                    ...detail.questions.asMap().entries.map(
-                      (e) => _question(e.value, e.key),
-                    ),
-                  if (total == 0)
-                    const QuestionnaireStatePanel(
-                      icon: Icons.description_outlined,
-                      title: '暂无可显示的题目',
-                      message: '可返回列表刷新，或在学工系统网页查看。',
-                    ),
-                  if (_submissionError != null)
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(14, 12, 0, 12),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          left: BorderSide(color: colors.error, width: 2),
+            : TopFadeScrollView(
+                topInset: MediaQuery.paddingOf(context).top + kToolbarHeight,
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    24,
+                    MediaQuery.paddingOf(context).top + kToolbarHeight + 16,
+                    24,
+                    28,
+                  ),
+                  children: [
+                    _header(total),
+                    if (detail != null)
+                      ...detail.questions.asMap().entries.map(
+                        (e) => _question(e.value, e.key),
+                      ),
+                    if (total == 0)
+                      const QuestionnaireStatePanel(
+                        icon: Icons.description_outlined,
+                        title: '暂无可显示的题目',
+                        message: '可返回列表刷新，或在学工系统网页查看。',
+                      ),
+                    if (_submissionError != null)
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(14, 12, 0, 12),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            left: BorderSide(color: colors.error, width: 2),
+                          ),
+                        ),
+                        child: Text(
+                          _submissionError!,
+                          style: TextStyle(color: colors.error, height: 1.6),
                         ),
                       ),
-                      child: Text(
-                        _submissionError!,
-                        style: TextStyle(color: colors.error, height: 1.6),
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
         bottomNavigationBar: detail == null || _loading
             ? null

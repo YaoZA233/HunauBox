@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/top_fade_scroll_view.dart';
+
 import '../services/physical_fitness_service.dart';
 import '../widgets/campus_loading_mark.dart';
 
@@ -73,7 +75,9 @@ class _PhysicalFitnessPortalPageState extends State<PhysicalFitnessPortalPage> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final document = _document;
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: Text(document?.title ?? '体测服务'),
         actions: [
@@ -85,64 +89,74 @@ class _PhysicalFitnessPortalPageState extends State<PhysicalFitnessPortalPage> {
         ],
       ),
       body: _loading
-          ? const Center(child: CampusLoadingMark(size: 36))
+          ? Padding(
+              padding: EdgeInsets.only(top: topInset),
+              child: const Center(child: CampusLoadingMark(size: 36)),
+            )
           : _error != null
           ? _PortalError(message: _error.toString(), onRetry: _load)
           : document == null
           ? const SizedBox.shrink()
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-              children: [
-                if (document.summary.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 20),
-                    child: Text(
-                      document.summary,
-                      style: TextStyle(
-                        color: colors.onSurfaceVariant,
-                        height: 1.45,
-                      ),
-                    ),
-                  ),
-                if (document.links.isNotEmpty) ...[
-                  for (final section in _groupFitnessLinks(document.links)) ...[
+          : TopFadeScrollView(
+              topInset: topInset,
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(20, topInset + 8, 20, 32),
+                children: [
+                  if (document.summary.isNotEmpty)
                     Padding(
-                      padding: const EdgeInsets.only(top: 12, bottom: 4),
+                      padding: const EdgeInsets.only(bottom: 20),
                       child: Text(
-                        section.title,
-                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        document.summary,
+                        style: TextStyle(
                           color: colors.onSurfaceVariant,
+                          height: 1.45,
                         ),
                       ),
                     ),
-                    for (final link in section.links)
-                      _FitnessServiceTile(link: link, onTap: () => _open(link)),
-                    const Divider(height: 1),
+                  if (document.links.isNotEmpty) ...[
+                    for (final section in _groupFitnessLinks(
+                      document.links,
+                    )) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12, bottom: 4),
+                        child: Text(
+                          section.title,
+                          style: Theme.of(context).textTheme.labelLarge
+                              ?.copyWith(color: colors.onSurfaceVariant),
+                        ),
+                      ),
+                      for (final link in section.links)
+                        _FitnessServiceTile(
+                          link: link,
+                          onTap: () => _open(link),
+                        ),
+                      const Divider(height: 1),
+                    ],
                   ],
-                ],
-                for (final form in document.forms)
-                  _FitnessPortalFormSection(
-                    key: ValueKey('${form.action}:${form.submitLabel}'),
-                    service: widget.service,
-                    form: form,
-                    onResult: (result) => setState(() => _document = result),
-                  ),
-                for (final table in document.tables)
-                  _FitnessPortalTableView(table: table),
-                if (document.links.isEmpty &&
-                    document.forms.isEmpty &&
-                    document.tables.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 36),
-                    child: Text(
-                      document.summary.isEmpty
-                          ? '该页面没有可展示的内容。'
-                          : '此页面暂未提供可识别的原生操作。',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: colors.onSurfaceVariant),
+                  for (final form in document.forms)
+                    _FitnessPortalFormSection(
+                      key: ValueKey('${form.action}:${form.submitLabel}'),
+                      service: widget.service,
+                      form: form,
+                      onResult: (result) => setState(() => _document = result),
                     ),
-                  ),
-              ],
+                  for (final table in document.tables)
+                    _FitnessPortalTableView(table: table),
+                  if (document.links.isEmpty &&
+                      document.forms.isEmpty &&
+                      document.tables.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 36),
+                      child: Text(
+                        document.summary.isEmpty
+                            ? '该页面没有可展示的内容。'
+                            : '此页面暂未提供可识别的原生操作。',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: colors.onSurfaceVariant),
+                      ),
+                    ),
+                ],
+              ),
             ),
     );
   }

@@ -3,6 +3,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:smart_hunan_agri/models/app_constants.dart';
 import 'package:smart_hunan_agri/models/quick_action_item.dart';
@@ -18,7 +20,11 @@ const bill = TransactionRecord(
 
 void main() {
   testWidgets('功能页提供唯一的校园卡账单入口', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: FunctionPage()));
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      const ProviderScope(child: MaterialApp(home: FunctionPage())),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('校园卡账单'), findsOneWidget);
     expect(find.text('查询消费、充值、补助与转账记录'), findsOneWidget);
   });
@@ -41,27 +47,28 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: CampusCardBillPage(
-          loadBills: ({
-            required String beginDate,
-            required String endDate,
-            required String tradeType,
-          }) async {
-            calls.add((
-              beginDate: beginDate,
-              endDate: endDate,
-              tradeType: tradeType,
-            ));
-            return [bill];
-          },
+          loadBills:
+              ({
+                required String beginDate,
+                required String endDate,
+                required String tradeType,
+              }) async {
+                calls.add((
+                  beginDate: beginDate,
+                  endDate: endDate,
+                  tradeType: tradeType,
+                ));
+                return [bill];
+              },
         ),
       ),
     );
     await tester.pumpAndSettle();
     expect(calls.single.tradeType, TransactionType.all.value);
     expect(
-      DateTime.parse(calls.single.endDate)
-          .difference(DateTime.parse(calls.single.beginDate))
-          .inDays,
+      DateTime.parse(
+        calls.single.endDate,
+      ).difference(DateTime.parse(calls.single.beginDate)).inDays,
       6,
     );
     expect(find.text(bill.merchantName), findsOneWidget);
@@ -83,14 +90,15 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: CampusCardBillPage(
-          loadBills: ({
-            required String beginDate,
-            required String endDate,
-            required String tradeType,
-          }) {
-            calls++;
-            return pending.future;
-          },
+          loadBills:
+              ({
+                required String beginDate,
+                required String endDate,
+                required String tradeType,
+              }) {
+                calls++;
+                return pending.future;
+              },
         ),
       ),
     );
@@ -115,16 +123,17 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: CampusCardBillPage(
-          loadBills: ({
-            required String beginDate,
-            required String endDate,
-            required String tradeType,
-          }) async {
-            if (calls++ == 0) {
-              throw const CampusException('服务维护，请稍后重试');
-            }
-            return [];
-          },
+          loadBills:
+              ({
+                required String beginDate,
+                required String endDate,
+                required String tradeType,
+              }) async {
+                if (calls++ == 0) {
+                  throw const CampusException('服务维护，请稍后重试');
+                }
+                return [];
+              },
         ),
       ),
     );
@@ -154,11 +163,12 @@ void main() {
             child: child!,
           ),
           home: CampusCardBillPage(
-            loadBills: ({
-              required String beginDate,
-              required String endDate,
-              required String tradeType,
-            }) async => [bill],
+            loadBills:
+                ({
+                  required String beginDate,
+                  required String endDate,
+                  required String tradeType,
+                }) async => [bill],
           ),
         ),
       );

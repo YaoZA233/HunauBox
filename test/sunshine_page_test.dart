@@ -11,10 +11,7 @@ class _FakeSunshineGateway extends Fake implements SunshineGateway {
   @override
   Future<SunshineStatistics> fetchStatistics() async {
     if (!renewalSucceeds) {
-      throw const CampusException(
-        '统一认证未能自动恢复，请重新登录',
-        code: 'auth_failed',
-      );
+      throw const CampusException('统一认证未能自动恢复，请重新登录', code: 'auth_failed');
     }
     return const SunshineStatistics('1', '0', '1');
   }
@@ -22,10 +19,7 @@ class _FakeSunshineGateway extends Fake implements SunshineGateway {
   @override
   Future<List<SunshineLetter>> fetchLetters() async {
     if (!renewalSucceeds) {
-      throw const CampusException(
-        '统一认证未能自动恢复，请重新登录',
-        code: 'auth_failed',
-      );
+      throw const CampusException('统一认证未能自动恢复，请重新登录', code: 'auth_failed');
     }
     return const [
       SunshineLetter(
@@ -42,10 +36,7 @@ class _FakeSunshineGateway extends Fake implements SunshineGateway {
   @override
   Future<SunshineFormData> fetchForm() async {
     if (!renewalSucceeds) {
-      throw const CampusException(
-        '统一认证未能自动恢复，请重新登录',
-        code: 'auth_failed',
-      );
+      throw const CampusException('统一认证未能自动恢复，请重新登录', code: 'auth_failed');
     }
     return const SunshineFormData(
       SunshineIdentity('20230001', '测试同学', '13800138000', 'test@hunau.edu.cn'),
@@ -73,6 +64,18 @@ class _FakeSunshineGateway extends Fake implements SunshineGateway {
 }
 
 void main() {
+  testWidgets('个人诉求先展示，可按需展开平台概况', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(home: SunshinePage(service: _FakeSunshineGateway())),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('测试诉求'), findsOneWidget);
+    expect(find.text('已办结 1'), findsNothing);
+    await tester.tap(find.text('平台办理概况'));
+    await tester.pumpAndSettle();
+    expect(find.text('已办结 1'), findsOneWidget);
+    expect(find.text('测试诉求'), findsOneWidget);
+  });
   testWidgets('阳光表单加载失败可返回和重试，不停留在无限加载', (tester) async {
     final gateway = _FakeSunshineGateway()..renewalSucceeds = false;
     await tester.pumpWidget(
@@ -101,8 +104,7 @@ void main() {
   });
 
   testWidgets('提交返回手机号校验失败保留表单，不提示成功', (tester) async {
-    final gateway = _FakeSunshineGateway()
-      ..submitError = '手机号或验证码校验失败，请检查后重试';
+    final gateway = _FakeSunshineGateway()..submitError = '手机号或验证码校验失败，请检查后重试';
     await tester.pumpWidget(
       MaterialApp(home: SunshineFormPage(service: gateway)),
     );

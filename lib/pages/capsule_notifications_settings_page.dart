@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/top_fade_scroll_view.dart';
+
 import '../services/unified_capsule_service.dart';
 import '../services/course_notification_service.dart';
 import '../services/course_notification_settings_store.dart';
@@ -196,58 +198,67 @@ class _CapsuleNotificationsSettingsPageState
   @override
   Widget build(BuildContext context) {
     final supported = _deviceInfo?['supported'] == true;
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
 
     if (_loading) {
       return Scaffold(
+        extendBodyBehindAppBar: true,
         appBar: AppBar(title: const Text('通知与课程实况')),
-        body: const Center(child: CampusLoadingMark(size: 36)),
+        body: Padding(
+          padding: EdgeInsets.only(top: topInset),
+          child: const Center(child: CampusLoadingMark(size: 36)),
+        ),
       );
     }
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(title: const Text('通知与课程实况')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-        children: [
-          Text(
-            '需要提醒的内容会出现在系统通知栏。课程进行中时，会显示教室、时间和倒计时。',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              height: 1.45,
-            ),
-          ),
-          const SizedBox(height: 16),
-          _buildCourseLiveCard(
-            Theme.of(context),
-            Theme.of(context).colorScheme,
-            supported,
-          ),
-          const SizedBox(height: 24),
-          Text('通知类型', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          Card(
-            margin: EdgeInsets.zero,
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                for (var index = 0; index < _allTypes.length; index++) ...[
-                  _buildSimpleTypeTile(_allTypes[index], supported),
-                  if (index != _allTypes.length - 1) const Divider(height: 1),
-                ],
-              ],
-            ),
-          ),
-          if (!supported) ...[
-            const SizedBox(height: 12),
+      body: TopFadeScrollView(
+        topInset: topInset,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(16, topInset + 12, 16, 32),
+          children: [
             Text(
-              '当前设备不支持 Android 胶囊展示，但普通通知仍可使用。',
-              style: TextStyle(
+              '需要提醒的内容会出现在系统通知栏。课程进行中时，会显示教室、时间和倒计时。',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 12,
+                height: 1.45,
               ),
             ),
+            const SizedBox(height: 16),
+            _buildCourseLiveCard(
+              Theme.of(context),
+              Theme.of(context).colorScheme,
+              supported,
+            ),
+            const SizedBox(height: 24),
+            Text('通知类型', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Card(
+              margin: EdgeInsets.zero,
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  for (var index = 0; index < _allTypes.length; index++) ...[
+                    _buildSimpleTypeTile(_allTypes[index], supported),
+                    if (index != _allTypes.length - 1) const Divider(height: 1),
+                  ],
+                ],
+              ),
+            ),
+            if (!supported) ...[
+              const SizedBox(height: 12),
+              Text(
+                '当前设备不支持 Android 胶囊展示，但普通通知仍可使用。',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 12,
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

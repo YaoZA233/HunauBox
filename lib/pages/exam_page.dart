@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
+import '../widgets/top_fade_scroll_view.dart';
 import '../models/app_constants.dart';
 import 'package:chilleast_core/chilleast_core.dart';
 import '../providers/exam_provider.dart';
 import '../widgets/campus_loading_mark.dart';
+import '../widgets/campus_records_ui.dart';
 import 'webview_detail_page.dart';
 
 class ExamPage extends ConsumerStatefulWidget {
@@ -22,26 +24,34 @@ class _ExamPageState extends ConsumerState<ExamPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(examProvider.notifier).pruneExpiredManualExams();
+      if (mounted) ref.read(examProvider.notifier).pruneExpiredManualExams();
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final examsAsync = ref.watch(currentSemesterExamsProvider);
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
     final error = examsAsync.hasError ? examsAsync.error : null;
-    final exams = examsAsync.valueOrNull ?? [];
+    final exams = [...?examsAsync.valueOrNull]
+      ..sort((a, b) {
+        final left = a.time;
+        final right = b.time;
+        if (left == null) return right == null ? 0 : 1;
+        return right == null ? -1 : left.compareTo(right);
+      });
+    final sections = <DateTime?, List<ExamScheduleModel>>{};
+    for (final exam in exams) {
+      final day = exam.time == null ? null : DateUtils.dateOnly(exam.time!);
+      sections.putIfAbsent(day, () => []).add(exam);
+    }
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     final bool showErrorCard = error != null && _dismissedError != error;
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text('考试安排'),
-        elevation: 0,
-        backgroundColor: theme.scaffoldBackgroundColor,
+        forceMaterialTransparency: true,
         actions: [
           IconButton(
             icon: const Icon(Icons.ios_share_rounded),
@@ -65,33 +75,54 @@ class _ExamPageState extends ConsumerState<ExamPage> {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          setState(() {
-            _dismissedError = null;
-          });
-          await ref.read(examProvider.notifier).refresh();
-        },
-        child: (examsAsync.isLoading && !examsAsync.hasValue)
-            ? const Center(child: CampusLoadingMark(size: 36))
-            : ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                children: [
-                  if (showErrorCard) ...[
-                    _buildErrorCard(context, error, isDark),
-                    const SizedBox(height: 12),
+      body: TopFadeScrollView(
+        topInset: topInset,
+        fadeExtent: 20,
+        child: RefreshIndicator(
+          edgeOffset: topInset,
+          onRefresh: () async {
+            setState(() {
+              _dismissedError = null;
+            });
+            await ref.read(examProvider.notifier).refresh();
+          },
+          child: (examsAsync.isLoading && !examsAsync.hasValue)
+              ? Padding(
+                  padding: EdgeInsets.only(top: topInset),
+                  child: const Center(child: CampusLoadingMark(size: 36)),
+                )
+              : ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    topInset + 22,
+                    20,
+                    24 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  children: [
+                    if (showErrorCard) _buildError(context, error),
+                    if (exams.isEmpty && !examsAsync.hasError)
+                      CampusRecordsEmpty(
+                        title: '暂无本学期考试安排',
+                        description: '已同步的考试和手动添加的考程会显示在这里。',
+                        action: FilledButton.tonal(
+                          onPressed: () => _showAddExamSheet(context),
+                          child: const Text('添加考试'),
+                        ),
+                      )
+                    else
+                      for (final entry in sections.entries) ...[
+                        CampusRecordsHeading(
+                          title: _dateLabel(entry.key),
+                          caption: '${entry.value.length} 场',
+                        ),
+                        for (final exam in entry.value)
+                          _buildExamRow(context, exam),
+                        const SizedBox(height: 14),
+                      ],
                   ],
-                  if (exams.isEmpty)
-                    _buildEmptyState(context, isDark)
-                  else
-                    for (final exam in exams)
-                      _buildExamCard(context, exam, isDark),
-                ],
-              ),
+                ),
+        ),
       ),
     );
   }
@@ -149,388 +180,73 @@ class _ExamPageState extends ConsumerState<ExamPage> {
     }
   }
 
-  Widget _buildErrorCard(BuildContext context, Object error, bool isDark) {
-    var errorMsg = error.toString().replaceFirst('Exception: ', '');
-    if (errorMsg.contains('超星') &&
-        (errorMsg.contains('验证') ||
-            errorMsg.contains('反爬') ||
-            errorMsg.contains('202'))) {
-      errorMsg = '触发了超星安全验证';
+  String _dateLabel(DateTime? date) {
+    if (date == null) return '日期待定';
+    const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
+    final year = date.year == DateTime.now().year ? '' : '${date.year}年';
+    return '$year${date.month}月${date.day}日 · 周${weekdays[date.weekday - 1]}';
+  }
+
+  Widget _buildError(BuildContext context, Object error) {
+    var message = error.toString().replaceFirst('Exception: ', '');
+    if (message.contains('超星') && ['验证', '反爬', '202'].any(message.contains)) {
+      message = '触发了超星安全验证';
     }
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF382326) : const Color(0xFFFFEBEE),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: const Color(0xFFE53935).withValues(alpha: isDark ? 0.3 : 0.2),
-          width: 1,
-        ),
-      ),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.error_outline_rounded,
-            size: 20,
-            color: Color(0xFFE53935),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              errorMsg,
-              style: TextStyle(
-                fontSize: 13,
-                color: isDark
-                    ? const Color(0xFFFFCDD2)
-                    : const Color(0xFFC62828),
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            icon: const Icon(Icons.close_rounded, size: 18),
-            color: isDark ? Colors.white60 : Colors.black54,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
-            style: IconButton.styleFrom(
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              minimumSize: Size.zero,
-              padding: const EdgeInsets.all(4),
-            ),
-            tooltip: '关闭',
-            onPressed: () {
-              setState(() {
-                _dismissedError = error;
-              });
-            },
-          ),
-        ],
+    return CampusRecordsHeading(
+      title: '同步未完成',
+      caption: message,
+      action: IconButton(
+        tooltip: '关闭提示',
+        icon: const Icon(Icons.close_rounded),
+        onPressed: () => setState(() => _dismissedError = error),
       ),
     );
   }
 
-  Widget _buildEmptyState(BuildContext context, bool isDark) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.assignment_turned_in_outlined,
-              size: 64,
-              color: isDark ? Colors.white38 : Colors.grey[400],
-            ),
-            const SizedBox(height: 16),
-            Text(
-              '暂无本学期考试安排',
-              style: TextStyle(
-                fontSize: 16,
-                color: isDark ? Colors.white60 : Colors.grey[600],
-              ),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: () => _showAddExamSheet(context),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('添加考试'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF09C489),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
+  Widget _buildExamRow(BuildContext context, ExamScheduleModel exam) {
+    final start = exam.time;
+    final end = exam.endTime;
+    final title = exam.courseName.trim().isEmpty ? exam.title : exam.courseName;
+    final isPast = (end ?? start)?.isBefore(DateTime.now()) ?? false;
+    final time = start == null ? '时间待定' : DateFormat('HH:mm').format(start);
+    final timeLabel = start == null || end == null
+        ? time
+        : '$time – ${DateFormat(DateUtils.isSameDay(start, end) ? 'HH:mm' : (start.year == end.year ? 'M月d日 HH:mm' : 'yyyy年M月d日 HH:mm')).format(end)}';
+    final status = exam.status.isNotEmpty
+        ? exam.status
+        : (isPast ? '已结束' : '待考');
+    return CampusRecordRow(
+      title: title,
+      metadata: [
+        timeLabel,
+        if (exam.title.trim() != title.trim()) exam.title,
+        ?exam.location,
+        ?exam.remarks,
+        if (exam.detailUrl.isNotEmpty) '在学习通中查看',
+      ],
+      status: CampusRecordStatus(
+        status,
+        emphasized: !isPast && status != '已完成',
+      ),
+      action: exam.isManual
+          ? IconButton(
+              tooltip: '删除',
+              icon: const Icon(Icons.delete_outline_rounded, size: 20),
+              onPressed: () => _confirmDeleteExam(context, exam),
+            )
+          : null,
+      onTap: exam.detailUrl.isEmpty
+          ? null
+          : () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => WebViewDetailPage(
+                  title: exam.title,
+                  url: exam.detailUrl,
+                  userAgent: AppConstants.campusCardUA,
                 ),
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildExamCard(
-    BuildContext context,
-    ExamScheduleModel exam,
-    bool isDark,
-  ) {
-    final now = DateTime.now();
-    final examTime = exam.time;
-    final isPast = examTime != null && examTime.isBefore(now);
-    final theme = Theme.of(context);
-    final cardColor = isDark
-        ? theme.cardTheme.color ?? const Color(0xFF1E1E1E)
-        : Colors.white;
-
-    final primaryTitle = exam.courseName.isNotEmpty
-        ? exam.courseName
-        : exam.title;
-    final secondaryTitle =
-        (exam.courseName.isNotEmpty &&
-            exam.title.trim().isNotEmpty &&
-            exam.title.trim() != exam.courseName.trim())
-        ? exam.title.trim()
-        : '';
-    final statusChip = _buildStatusChip(context, exam, isPast);
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: isDark ? Colors.white12 : const Color(0xFFE0E0E0),
-        ),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: exam.detailUrl.isNotEmpty
-              ? () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => WebViewDetailPage(
-                        title: exam.title,
-                        url: exam.detailUrl,
-                        userAgent: AppConstants.campusCardUA,
-                      ),
-                    ),
-                  );
-                }
-              : null,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 顶部：课程/考试名称 + 状态徽章 + 删除按钮 (若为手动)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        primaryTitle,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: isDark
-                              ? Colors.white
-                              : const Color(0xFF202124),
-                        ),
-                      ),
-                    ),
-                    if (statusChip != null) ...[
-                      const SizedBox(width: 8),
-                      statusChip,
-                    ],
-                    if (exam.isManual) ...[
-                      const SizedBox(width: 6),
-                      IconButton(
-                        icon: const Icon(
-                          Icons.delete_outline_rounded,
-                          size: 20,
-                        ),
-                        color: Colors.red[400],
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
-                        style: IconButton.styleFrom(
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          minimumSize: Size.zero,
-                          padding: const EdgeInsets.all(4),
-                        ),
-                        tooltip: '删除',
-                        onPressed: () => _confirmDeleteExam(context, exam),
-                      ),
-                    ],
-                  ],
-                ),
-                if (secondaryTitle.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    secondaryTitle,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: isDark ? Colors.white60 : Colors.grey[600],
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                // 时间行
-                Builder(
-                  builder: (context) {
-                    final String timeDisplay;
-                    if (examTime == null) {
-                      timeDisplay = '时间待定';
-                    } else if (exam.endTime != null) {
-                      if (examTime.year == exam.endTime!.year &&
-                          examTime.month == exam.endTime!.month &&
-                          examTime.day == exam.endTime!.day) {
-                        timeDisplay =
-                            '${DateFormat('yyyy-MM-dd HH:mm').format(examTime)} ~ ${DateFormat('HH:mm').format(exam.endTime!)}';
-                      } else {
-                        timeDisplay =
-                            '${DateFormat('yyyy-MM-dd HH:mm').format(examTime)} ~ ${DateFormat('yyyy-MM-dd HH:mm').format(exam.endTime!)}';
-                      }
-                    } else {
-                      timeDisplay = DateFormat(
-                        'yyyy-MM-dd HH:mm',
-                      ).format(examTime);
-                    }
-
-                    return Row(
-                      children: [
-                        Icon(
-                          Icons.access_time_rounded,
-                          size: 16,
-                          color: isDark ? Colors.white60 : Colors.grey[600],
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            timeDisplay,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: isDark
-                                  ? Colors.white.withValues(alpha: 0.87)
-                                  : const Color(0xFF3C4043),
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-                // 地点行 (若有)
-                if (exam.location != null && exam.location!.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.location_on_outlined,
-                        size: 16,
-                        color: isDark ? Colors.white60 : Colors.grey[600],
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          exam.location!,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: isDark ? Colors.white70 : Colors.grey[800],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                // 备注行 (若有)
-                if (exam.remarks != null && exam.remarks!.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Icon(
-                          Icons.notes_rounded,
-                          size: 16,
-                          color: isDark ? Colors.white60 : Colors.grey[600],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          exam.remarks!,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: isDark ? Colors.white60 : Colors.grey[600],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                // 学习通考试点击跳转提示 (若有跳转链接)
-                if (exam.detailUrl.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  const Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      Text(
-                        '在学习通中查看',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFF1E88E5),
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 16,
-                        color: Color(0xFF1E88E5),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget? _buildStatusChip(
-    BuildContext context,
-    ExamScheduleModel exam,
-    bool isPast,
-  ) {
-    String label;
-    Color color;
-
-    if (exam.status.isNotEmpty) {
-      if (exam.status == '待考') {
-        return null;
-      }
-      label = exam.status;
-      if (exam.status == '已完成') {
-        color = Colors.green;
-      } else if (exam.status == '未交') {
-        color = Colors.orange;
-      } else if (exam.status == '进行中') {
-        color = Colors.blue;
-      } else {
-        color = isPast ? Colors.grey : const Color(0xFF09C489);
-      }
-    } else {
-      if (!isPast) {
-        return null;
-      }
-      label = '已结束';
-      color = Colors.grey;
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: color,
-        ),
-      ),
     );
   }
 

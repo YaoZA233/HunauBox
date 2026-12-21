@@ -133,7 +133,11 @@ void main() {
     testWidgets('设置页可选择并保存 ${source.label} 下载源', (tester) async {
       await tester.pumpWidget(settingsApp());
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('更新下载渠道'), 400);
+      await tester.scrollUntilVisible(
+        find.text('更新下载渠道'),
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.text('更新下载渠道'));
       await tester.pumpAndSettle();
       expect(find.text('Gitee (默认推荐)'), findsOneWidget);
@@ -149,7 +153,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pumpWidget(settingsApp());
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('更新下载渠道'), 400);
+      await tester.scrollUntilVisible(
+        find.text('更新下载渠道'),
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(
         find.text(
           source == UpdateSource.gitee ? 'Gitee (国内高速推荐)' : 'GitHub (国际源)',
