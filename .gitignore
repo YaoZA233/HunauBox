@@ -61,3 +61,8 @@ macos/Flutter/ephemeral/
 /screenshots/
 /spark-output/
 /vibe_images(delate)/
+
+# Android release signing material (keep private and back up securely)
+/android/key.properties
+/android/*.jks
+/android/*.keystore

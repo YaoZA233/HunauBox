@@ -8,6 +8,7 @@ import '../models/timetable_adjustment.dart';
 import '../services/timetable_adjustment_service.dart';
 import '../utils/date_calculator.dart';
 import 'app_motion.dart';
+import 'course_detail_sheet.dart';
 import 'top_fade_scroll_view.dart';
 
 class DailyCalendarView extends StatefulWidget {
@@ -531,80 +532,32 @@ class DailyCalendarViewState extends State<DailyCalendarView>
     );
   }
 
-  Widget _info(IconData icon, String text) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Icon(
-        icon,
-        size: 18,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
-      const SizedBox(width: 6),
-      Expanded(
-        child: Text(
-          text,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ),
-    ],
-  );
-
   void _showDetail(TimetableSlot slot) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                slot.course.name,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 16),
-              Text('日期：${_dateLabel(_selectedDate)}'),
-              Text(
-                '时间：${_time(_start(slot))}–${_time(_end(slot))} · ${_period(slot)}',
-              ),
-              const SizedBox(height: 12),
-              _info(
-                Icons.location_on_outlined,
-                '教室：${slot.course.classroom.trim().isEmpty ? '暂未提供' : slot.course.classroom}',
-              ),
-              const SizedBox(height: 8),
-              _info(
-                Icons.person_outline_rounded,
-                '老师：${slot.course.teacher.trim().isEmpty ? '暂未提供' : slot.course.teacher}',
-              ),
-              if (slot.adjustment != null) ...[
-                const SizedBox(height: 12),
-                Text(
-                  '已调课 · 原第${slot.sourceWeek}周星期${_weekdays[slot.course.dayOfWeek - 1]}',
-                ),
-                if (slot.adjustment!.note.trim().isNotEmpty)
-                  Text('备注：${slot.adjustment!.note}'),
-              ],
-              if (widget.onCourseLongPress != null) ...[
-                const SizedBox(height: 16),
-                FilledButton.tonalIcon(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    widget.onCourseLongPress!(slot.course, slot.sourceWeek);
-                  },
-                  icon: const Icon(Icons.swap_horiz_rounded),
-                  label: const Text('调整这次课程'),
-                ),
-              ],
-            ],
-          ),
-        ),
+      useSafeArea: true,
+      showDragHandle: false,
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      builder: (sheetContext) => CourseDetailSheet(
+        course: slot.course,
+        dateLabel: _dateLabel(_selectedDate),
+        timeLabel:
+            '${_time(_start(slot))}–${_time(_end(slot))} · ${_period(slot)}',
+        adjustmentLabel: slot.adjustment == null
+            ? null
+            : '已调课 · 原第${slot.sourceWeek}周星期${_weekdays[slot.course.dayOfWeek - 1]}',
+        adjustmentNote: slot.adjustment?.note,
+        onAdjust: widget.onCourseLongPress == null
+            ? null
+            : () {
+                Navigator.pop(sheetContext);
+                widget.onCourseLongPress!(slot.course, slot.sourceWeek);
+              },
       ),
     );
   }

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_hunan_agri/models/timetable_adjustment.dart';
 import 'package:smart_hunan_agri/pages/timetable_page.dart';
 import 'package:smart_hunan_agri/services/timetable_adjustment_service.dart';
+import 'package:smart_hunan_agri/widgets/course_detail_sheet.dart';
 import 'package:smart_hunan_agri/widgets/daily_calendar_view.dart';
 import 'package:smart_hunan_agri/widgets/weekly_calendar_view.dart';
 
@@ -92,8 +93,11 @@ void main() {
     }
     await tester.tap(find.text('上午'));
     await tester.pumpAndSettle();
-    expect(find.text('日期：2026年10月5日'), findsOneWidget);
-    expect(find.text('时间：08:00–09:40 · 1-2节'), findsOneWidget);
+    expect(tester.getSize(find.byType(CourseDetailSheet)).width, 430);
+    expect(find.text('2026年10月5日'), findsWidgets);
+    expect(find.text('08:00–09:40 · 1-2节'), findsOneWidget);
+    expect(find.text('八教北223'), findsOneWidget);
+    expect(find.text('李老师'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

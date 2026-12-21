@@ -10,6 +10,7 @@ import '../services/timetable_adjustment_service.dart';
 import '../utils/course_color_utils.dart';
 import '../utils/date_calculator.dart';
 import 'app_motion.dart';
+import 'course_detail_sheet.dart';
 import 'top_fade_scroll_view.dart';
 
 class WeeklyCalendarView extends StatefulWidget {
@@ -186,8 +187,24 @@ class WeeklyCalendarViewState extends State<WeeklyCalendarView> {
             ),
           ),
           LayoutBuilder(
-            builder: (context, constraints) =>
-                _grid(constraints.maxWidth, days, today, slots),
+            builder: (context, constraints) {
+              final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+              final gutter = math.min(
+                44.0 * scale.clamp(1, 1.4),
+                constraints.maxWidth * .18,
+              );
+              final gridWidth = math.max(
+                constraints.maxWidth,
+                gutter + 7 * 112.0 * scale.clamp(1, 1.35),
+              );
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: gridWidth,
+                  child: _grid(gridWidth, days, today, slots),
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -211,7 +228,7 @@ class WeeklyCalendarViewState extends State<WeeklyCalendarView> {
     final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
     final gutter = math.min(44.0 * scale.clamp(1, 1.4), width * .18);
     final column = (width - gutter) / 7;
-    final periodHeight = 53.0 * scale.clamp(1, 2);
+    final periodHeight = 88.0 * scale.clamp(1, 2);
     const gap = 12.0;
     double offset(int index) => periodHeight * index + (index ~/ 4) * gap;
     final gridHeight = offset(11) + periodHeight;
@@ -414,34 +431,30 @@ class WeeklyCalendarViewState extends State<WeeklyCalendarView> {
                   child: ExcludeSemantics(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Flexible(
-                          flex: 2,
-                          child: Text(
-                            title,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              height: 1.15,
-                              color: c.onSurface,
-                              fontWeight: FontWeight.w700,
-                            ),
+                        Text(
+                          title,
+                          softWrap: true,
+                          style: TextStyle(
+                            fontSize: 11,
+                            height: 1.15,
+                            color: c.onSurface,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                        if (subtitle.isNotEmpty)
-                          Flexible(
-                            child: Text(
-                              subtitle,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 10,
-                                height: 1.15,
-                                color: c.onSurfaceVariant,
-                              ),
+                        if (subtitle.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            subtitle,
+                            softWrap: true,
+                            style: TextStyle(
+                              fontSize: 10,
+                              height: 1.15,
+                              color: c.onSurfaceVariant,
                             ),
                           ),
+                        ],
                       ],
                     ),
                   ),
@@ -463,46 +476,49 @@ class WeeklyCalendarViewState extends State<WeeklyCalendarView> {
   }
 
   void _showDetails(List<TimetableSlot> group, DateTime date) {
-    final theme = Theme.of(context);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      showDragHandle: true,
+      showDragHandle: false,
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      clipBehavior: Clip.antiAlias,
       builder: (sheetContext) => SafeArea(
         top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                DateFormat('M月d日').format(date),
-                style: theme.textTheme.labelLarge,
-              ),
               for (final (index, slot) in group.indexed) ...[
-                if (index != 0) const Divider(height: 24),
-                const SizedBox(height: 8),
-                Text(slot.course.name, style: theme.textTheme.titleLarge),
-                const SizedBox(height: 8),
-                Text(_slotTime(slot)),
-                Text(
-                  '教室：${slot.course.classroom.isEmpty ? '暂未提供' : slot.course.classroom}',
-                ),
-                Text(
-                  '老师：${slot.course.teacher.isEmpty ? '暂未提供' : slot.course.teacher}',
-                ),
-                if (slot.adjustment != null)
-                  Text('已调课 · 原第${slot.sourceWeek}周'),
-                if (widget.onCourseLongPress != null)
-                  TextButton(
-                    onPressed: () {
-                      Navigator.pop(sheetContext);
-                      widget.onCourseLongPress!(slot.course, slot.sourceWeek);
-                    },
-                    child: const Text('调整这次课程'),
+                if (index > 0)
+                  Divider(
+                    height: 1,
+                    indent: 22,
+                    endIndent: 22,
+                    color: Theme.of(context).colorScheme.outlineVariant,
                   ),
+                CourseDetailSheet(
+                  course: slot.course,
+                  dateLabel:
+                      '${DateFormat('M月d日').format(date)} · 第${slot.sourceWeek}周',
+                  timeLabel: _slotTime(slot),
+                  adjustmentLabel: slot.adjustment == null
+                      ? null
+                      : '已调课 · 原第${slot.sourceWeek}周',
+                  adjustmentNote: slot.adjustment?.note,
+                  onAdjust: widget.onCourseLongPress == null
+                      ? null
+                      : () {
+                          Navigator.pop(sheetContext);
+                          widget.onCourseLongPress!(
+                            slot.course,
+                            slot.sourceWeek,
+                          );
+                        },
+                ),
               ],
             ],
           ),

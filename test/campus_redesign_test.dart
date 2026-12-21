@@ -55,7 +55,7 @@ void main() {
     expect(find.text('08:55'), findsOneWidget);
   });
 
-  testWidgets('周表时间重叠时列表可查看每门课，窄屏大字号不溢出', (tester) async {
+  testWidgets('周表课程名和教室完整展示，重叠课程可分别查看且窄屏不溢出', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 680));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -70,8 +70,22 @@ void main() {
         home: Scaffold(
           body: WeeklyCalendarView(
             courses: [
-              course('课程甲', start: 1, end: 2),
-              course('课程乙', start: 2, end: 3),
+              course(
+                '课程名称完整显示示例甲',
+                start: 1,
+                end: 2,
+              ).copyWith(classroom: '农大综合实验楼A101教室'),
+              course(
+                '课程名称完整显示示例乙',
+                start: 2,
+                end: 3,
+              ).copyWith(classroom: '农大综合实验楼B202教室'),
+              course(
+                '周表课程名完整显示验证',
+                day: 4,
+                start: 4,
+                end: 4,
+              ).copyWith(classroom: '综合楼农学实验室A208'),
             ],
             firstWeekMonday: DateTime.now(),
           ),
@@ -79,10 +93,15 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('周表课程名完整显示验证'));
+    expect(find.text('综合楼农学实验室A208'), findsOneWidget);
+    await tester.ensureVisible(find.text('2 门课'));
     await tester.tap(find.text('2 门课'));
     await tester.pumpAndSettle();
-    expect(find.text('课程甲'), findsOneWidget);
-    expect(find.text('课程乙'), findsOneWidget);
+    expect(find.text('课程名称完整显示示例甲'), findsOneWidget);
+    expect(find.text('农大综合实验楼A101教室'), findsOneWidget);
+    expect(find.text('课程名称完整显示示例乙'), findsOneWidget);
+    expect(find.text('农大综合实验楼B202教室'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

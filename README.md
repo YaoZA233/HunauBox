@@ -236,8 +236,10 @@ flutter test
 
 - 本项目依赖 HUNAU 校园系统及相关外部服务，服务地址、认证流程或页面结构变化可能影响登录和数据获取。
 - 使用成绩、课表、通知、作业、校园卡等功能时，请使用本人校园账号，并妥善保护账号信息。
-- 当前 Android `applicationId` 为 `com.example.smart_hunan_agri`，正式发布前建议修改为自己的正式包名。
-- 当前 Android Release 构建配置使用 debug 签名，仅适合本地测试；正式发布前必须配置 release keystore 和签名信息。
+- 当前 Android `applicationId` 为 `com.example.smart_hunan_agri`。已分发后不要随意更改：Android 和荣耀侧载开发者验证会将包名与签名证书关联。
+- Android Release 构建必须配置稳定的 release keystore，不再使用 debug 签名。首次发布前创建长期使用的密钥库：`keytool -genkeypair -v -keystore android/release-key.jks -storetype JKS -alias release -keyalg RSA -keysize 2048 -validity 10000`。将提示输入的密码保存在安全位置，然后复制 `android/key.properties.example` 为 `android/key.properties`，填写密钥库文件名、密码和 key alias。`key.properties` 与 `.jks` / `.keystore` 已加入 Git 忽略，必须在安全位置备份密钥库和密码；后续更新继续使用同一把密钥。
+- 创建配置后通过 `flutter build apk --release` 或 `flutter build appbundle --release` 构建。没有正确配置 release 密钥时，Release 构建会失败，不会退回 debug 密钥。
+- 从应用市场以外分发 APK 时，荣耀开发者验证（ADV）需在荣耀开发者服务平台完成开发者注册、个人/企业实名认证和应用验证；平台流程会绑定应用包名与签名。应用验证需按平台指引提交官方空白签名包及签名信息。此流程完成后，平台才会向安装器同步认证状态。换包名或签名密钥后要重新核验；单纯更换 Android 签名不能替代平台开发者身份认证。
 - 使用定位、通知、相机、存储或网络相关功能时，请根据系统提示授予必要权限。
 
 ## 版本信息
