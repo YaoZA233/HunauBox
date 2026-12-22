@@ -51,7 +51,7 @@ class MainNavigator extends ConsumerWidget {
       0 => const FunctionPage(),
       1 => const NoticePage(),
       2 => const HomeworkPage(),
-      3 => const AgentPage(),
+      3 => const AgentPage(animateBackground: true),
       _ => const HomePage(),
     };
 
