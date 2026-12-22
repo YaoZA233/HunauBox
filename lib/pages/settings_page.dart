@@ -44,19 +44,6 @@ class _SettingsPageState extends State<SettingsPage> {
   static const int _maxSelected = 8;
   UpdateSource _updateSource = UpdateSource.gitee;
 
-  final List<Color> _themeColors = [
-    const Color(0xFF09C489), // ChillEast green
-    const Color(0xFF7A5C46), // Cedar
-    const Color(0xFFB05C4D), // Brick
-    const Color(0xFF9A6A3A), // Ochre
-    const Color(0xFF7A667C), // Plum
-    const Color(0xFF536C7A), // Slate blue
-    const Color(0xFF6F7B59), // Olive
-    const Color(0xFF8A5363), // Berry
-    const Color(0xFF4D7071), // Mineral
-    const Color(0xFF6C6A62), // Graphite
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -73,7 +60,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   List<_SettingsGroup> _groupSettings(List<Widget> children) {
     const titles = <String, (String, String)>{
-      '主题设置': ('外观', '主题 显示模式 白天 黑夜 跟随系统 配色 背景 图片 模糊'),
+      '主题设置': ('外观', '主题 显示模式 白天 黑夜 跟随系统 字体 背景 图片 模糊'),
       '通知设置': ('通知与课程', '通知 课程 作业 截止提醒 消息 提前时间 胶囊 本地接口'),
       '主页设置': ('页面模块', '主页 常用服务 快捷入口'),
       '软件更新': ('更新与诊断', '软件 更新 下载 渠道 gitee github'),
@@ -267,7 +254,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 const SizedBox(height: 16),
                 Consumer(
                   builder: (context, ref, child) {
-                    final currentColor = ref.watch(themeColorProvider);
                     final currentMode = ref.watch(themeModeProvider);
                     final background = ref.watch(appBackgroundProvider);
                     return Column(
@@ -301,56 +287,6 @@ class _SettingsPageState extends State<SettingsPage> {
                                 .read(themeModeProvider.notifier)
                                 .updateThemeMode(selection.first);
                           },
-                        ),
-                        const SizedBox(height: 24),
-                        const Padding(
-                          padding: EdgeInsets.only(bottom: 12.0),
-                          child: Text('主题配色', style: TextStyle(fontSize: 16)),
-                        ),
-                        Wrap(
-                          spacing: 12,
-                          runSpacing: 12,
-                          children: _themeColors.map((color) {
-                            final isSelected =
-                                currentColor.toARGB32() == color.toARGB32();
-                            return GestureDetector(
-                              onTap: () {
-                                ref
-                                    .read(themeColorProvider.notifier)
-                                    .updateThemeColor(color);
-                              },
-                              child: Container(
-                                width: 48,
-                                height: 48,
-                                decoration: BoxDecoration(
-                                  color: color,
-                                  shape: BoxShape.circle,
-                                  border: isSelected
-                                      ? Border.all(
-                                          color: Colors.black87,
-                                          width: 3,
-                                        )
-                                      : Border.all(
-                                          color: Colors.transparent,
-                                          width: 0,
-                                        ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: color.withValues(alpha: 0.4),
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ],
-                                ),
-                                child: isSelected
-                                    ? const Icon(
-                                        Icons.check,
-                                        color: Colors.white,
-                                      )
-                                    : null,
-                              ),
-                            );
-                          }).toList(),
                         ),
                         const SizedBox(height: 24),
                         const FontSettingsSection(),

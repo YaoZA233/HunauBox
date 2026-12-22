@@ -22,6 +22,7 @@ class _NoticePageState extends ConsumerState<NoticePage>
   final TextEditingController _searchController = TextEditingController();
   int _selectedFilter = 0;
   String _searchQuery = '';
+  bool _markingAllRead = false;
 
   @override
   bool get wantKeepAlive => true;
@@ -95,14 +96,15 @@ class _NoticePageState extends ConsumerState<NoticePage>
     }
 
     final filteredMessages = _filterMessages(noticeState.messages);
-    final unread = filteredMessages.where(_isUnread).toList();
+    final allUnread = noticeState.messages.where(_isUnread).toList();
+    final filteredUnread = filteredMessages.where(_isUnread).toList();
     final savedIds = noticeState.savedNoticeIds;
     final saved = filteredMessages.where((message) {
       return savedIds.contains(message.idCode) ||
           savedIds.contains(message.uuid);
     }).toList();
     final visibleMessages = switch (_selectedFilter) {
-      1 => unread,
+      1 => filteredUnread,
       2 => saved,
       _ => filteredMessages,
     };
@@ -117,7 +119,7 @@ class _NoticePageState extends ConsumerState<NoticePage>
             padding: EdgeInsets.fromLTRB(20, headerHeight + 22, 20, 8),
             sliver: SliverToBoxAdapter(
               child: _buildOverview(
-                unreadCount: unread.length,
+                unreadCount: allUnread.length,
                 totalCount: noticeState.messages.length,
                 matchingCount: filteredMessages.length,
               ),
@@ -333,15 +335,31 @@ class _NoticePageState extends ConsumerState<NoticePage>
               ),
             ),
             const Spacer(),
-            Text(
-              unreadCount == 0 ? '全部已读' : '$unreadCount 条未读',
-              style: TextStyle(
-                color: unreadCount == 0
-                    ? colors.onSurfaceVariant
-                    : colors.primary,
-                fontWeight: FontWeight.w600,
+            if (unreadCount > 0)
+              TextButton.icon(
+                onPressed: _markingAllRead ? null : _markAllAsRead,
+                icon: _markingAllRead
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.done_all_rounded, size: 18),
+                label: Text(_markingAllRead ? '处理中' : '一键已读'),
+                style: TextButton.styleFrom(
+                  foregroundColor: colors.primary,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  visualDensity: VisualDensity.compact,
+                ),
+              )
+            else
+              Text(
+                '全部已读',
+                style: TextStyle(
+                  color: colors.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
           ],
         ),
         if (hasSearch) ...[
@@ -490,6 +508,25 @@ class _NoticePageState extends ConsumerState<NoticePage>
   }
 
   bool _isUnread(MessageModel message) => !message.isRead || message.hasRedDot;
+
+  Future<void> _markAllAsRead() async {
+    if (_markingAllRead) return;
+    setState(() => _markingAllRead = true);
+    try {
+      final count = await ref.read(noticeProvider.notifier).markAllAsRead();
+      if (!mounted || count == 0) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('已将 $count 条通知标记为已读')));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('标记已读失败，请稍后重试')));
+    } finally {
+      if (mounted) setState(() => _markingAllRead = false);
+    }
+  }
 
   Future<void> _toggleSaved(MessageModel message) async {
     final success = await ref

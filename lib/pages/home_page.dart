@@ -5,6 +5,7 @@ import 'dart:ui';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../models/timetable_adjustment.dart';
 import '../models/quick_action_item.dart';
@@ -15,6 +16,7 @@ import '../providers/background_provider.dart';
 import '../services/auth_guard.dart';
 import '../services/course_schedule_service.dart';
 import '../services/secure_storage_helper.dart';
+import '../services/local_avatar_store.dart';
 import '../services/quick_action_store.dart';
 import '../services/timetable_storage.dart';
 import '../utils/date_calculator.dart';
@@ -35,6 +37,7 @@ import 'empty_classroom_page.dart';
 import 'score_page.dart';
 import 'timetable_page.dart';
 import 'profile_page.dart';
+import 'avatar_crop_page.dart';
 import 'campus_card_recharge_page.dart';
 import 'campus_card_bill_page.dart';
 import 'campus_card_webview_page.dart';
@@ -78,6 +81,9 @@ class _HomePageState extends ConsumerState<HomePage>
   bool _showLoginSuccessBadge = false;
   String? _realName;
   String? _avatarUrl;
+  String? _localAvatarPath;
+  final _avatarPicker = ImagePicker();
+  final _localAvatarStore = LocalAvatarStore();
   bool _attemptedAutoLogin = false;
 
   bool _isLoadingTimetable = false;
@@ -103,6 +109,7 @@ class _HomePageState extends ConsumerState<HomePage>
     super.initState();
     _wasActive = widget.isActive;
     _quickActionStore.load();
+    _loadLocalAvatar();
     _loadPreviewCourses();
     _courseRefreshTimer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted && widget.isActive) {
@@ -189,6 +196,7 @@ class _HomePageState extends ConsumerState<HomePage>
           builder: (context) => ProfilePage(
             realName: _realName,
             avatarUrl: _avatarUrl,
+            localAvatarPath: _localAvatarPath,
             studentId: username,
             onLogout: () {
               setState(() {
@@ -237,6 +245,77 @@ class _HomePageState extends ConsumerState<HomePage>
     }
   }
 
+  Future<void> _loadLocalAvatar() async {
+    final path = await _localAvatarStore.loadPath();
+    if (mounted) setState(() => _localAvatarPath = path);
+  }
+
+  Future<void> _showAvatarOptions() async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: Text(_localAvatarPath == null ? '设置本地头像' : '更换本地头像'),
+              subtitle: const Text('仅在本软件显示，不会同步到学习通'),
+              onTap: () => Navigator.pop(context, 'choose'),
+            ),
+            if (_localAvatarPath != null)
+              ListTile(
+                leading: const Icon(Icons.person_remove_outlined),
+                title: const Text('恢复默认头像'),
+                onTap: () => Navigator.pop(context, 'reset'),
+              ),
+            ListTile(
+              leading: Icon(_isLoggedIn ? Icons.person_outline : Icons.login),
+              title: Text(_isLoggedIn ? '个人中心' : '登录 / 个人中心'),
+              onTap: () => Navigator.pop(context, 'profile'),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'choose':
+        await _pickLocalAvatar();
+      case 'reset':
+        await _localAvatarStore.clear();
+        if (mounted) setState(() => _localAvatarPath = null);
+      case 'profile':
+        await _openProfile();
+    }
+  }
+
+  Future<void> _pickLocalAvatar() async {
+    try {
+      final image = await _avatarPicker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 96,
+      );
+      if (image == null || !mounted) return;
+      final bytes = await Navigator.of(context).push<List<int>>(
+        MaterialPageRoute(
+          builder: (_) => AvatarCropPage(imagePath: image.path),
+        ),
+      );
+      if (bytes == null || !mounted) return;
+      final path = await _localAvatarStore.saveBytes(bytes);
+      if (mounted) setState(() => _localAvatarPath = path);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('无法设置头像，请检查图片权限或更换图片')));
+    }
+  }
+
   /// 头像统一进入个人中心；即使未登录也可访问设置。
   Future<void> _openProfile() async {
     if (!_isLoggedIn && await AuthGuard.hasSavedCredentials()) {
@@ -250,6 +329,7 @@ class _HomePageState extends ConsumerState<HomePage>
         builder: (_) => ProfilePage(
           realName: _realName,
           avatarUrl: _avatarUrl,
+          localAvatarPath: _localAvatarPath,
           studentId: username,
           isLoggedIn: _isLoggedIn,
           onLogin: () {
@@ -519,9 +599,9 @@ class _HomePageState extends ConsumerState<HomePage>
     final colors = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
-      label: '个人中心与设置',
+      label: '头像选项与个人中心',
       child: AppPressable(
-        onTap: _isLoading ? null : _openProfile,
+        onTap: _isLoading ? null : _showAvatarOptions,
         borderRadius: BorderRadius.circular(24),
         child: Stack(
           clipBehavior: Clip.none,
@@ -534,14 +614,21 @@ class _HomePageState extends ConsumerState<HomePage>
                 shape: BoxShape.circle,
                 color: colors.primaryContainer,
                 border: Border.all(color: colors.outlineVariant),
-                image: _isLoggedIn && _avatarUrl != null
+                image: _localAvatarPath != null
+                    ? DecorationImage(
+                        image: FileImage(File(_localAvatarPath!)),
+                        fit: BoxFit.cover,
+                      )
+                    : _isLoggedIn && _avatarUrl != null
                     ? DecorationImage(
                         image: FileImage(File(_avatarUrl!)),
                         fit: BoxFit.cover,
                       )
                     : null,
               ),
-              child: _isLoggedIn && _avatarUrl != null
+              child:
+                  _localAvatarPath != null ||
+                      (_isLoggedIn && _avatarUrl != null)
                   ? null
                   : Icon(
                       Icons.person_outline_rounded,
@@ -584,6 +671,7 @@ class _HomePageState extends ConsumerState<HomePage>
           : AppCardVariant.elevated,
       borderRadius: BorderRadius.circular(26),
       padding: const EdgeInsets.all(AppSpacing.xl),
+      color: hasBackground ? colors.surface.withValues(alpha: .26) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -739,6 +827,7 @@ class _HomePageState extends ConsumerState<HomePage>
         horizontal: AppSpacing.lg,
         vertical: AppSpacing.md,
       ),
+      color: hasBackground ? colors.surface.withValues(alpha: .26) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -806,7 +895,7 @@ class _HomePageState extends ConsumerState<HomePage>
               ),
             ),
             GestureDetector(
-              onTap: _isLoading ? null : _openProfile,
+              onTap: _isLoading ? null : _showAvatarOptions,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
@@ -835,10 +924,15 @@ class _HomePageState extends ConsumerState<HomePage>
                         backgroundColor: Theme.of(
                           context,
                         ).colorScheme.primaryContainer,
-                        backgroundImage: _isLoggedIn && _avatarUrl != null
-                            ? FileImage(File(_avatarUrl!)) as ImageProvider
+                        backgroundImage: _localAvatarPath != null
+                            ? FileImage(File(_localAvatarPath!))
+                                  as ImageProvider
+                            : _isLoggedIn && _avatarUrl != null
+                            ? FileImage(File(_avatarUrl!))
                             : null,
-                        child: _isLoggedIn && _avatarUrl != null
+                        child:
+                            _localAvatarPath != null ||
+                                (_isLoggedIn && _avatarUrl != null)
                             ? null
                             : Icon(
                                 Icons.person,

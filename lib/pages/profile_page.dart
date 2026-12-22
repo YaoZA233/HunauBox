@@ -18,6 +18,7 @@ import 'settings_page.dart';
 class ProfilePage extends StatelessWidget {
   final String? realName;
   final String? avatarUrl;
+  final String? localAvatarPath;
   final String? studentId;
   final VoidCallback onLogout;
   final bool isLoggedIn;
@@ -27,6 +28,7 @@ class ProfilePage extends StatelessWidget {
     super.key,
     this.realName,
     this.avatarUrl,
+    this.localAvatarPath,
     this.studentId,
     required this.onLogout,
     this.isLoggedIn = true,
@@ -80,7 +82,10 @@ class ProfilePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final hasAvatar = avatarUrl != null && avatarUrl!.isNotEmpty;
+    final displayAvatarPath = localAvatarPath?.isNotEmpty == true
+        ? localAvatarPath
+        : avatarUrl;
+    final hasAvatar = displayAvatarPath != null && displayAvatarPath.isNotEmpty;
     final displayName = !isLoggedIn
         ? '未登录'
         : realName?.trim().isNotEmpty == true
@@ -113,7 +118,7 @@ class ProfilePage extends StatelessWidget {
                     radius: 30,
                     backgroundColor: colors.primaryContainer,
                     backgroundImage: hasAvatar
-                        ? FileImage(File(avatarUrl!))
+                        ? FileImage(File(displayAvatarPath))
                         : null,
                     child: hasAvatar
                         ? null
