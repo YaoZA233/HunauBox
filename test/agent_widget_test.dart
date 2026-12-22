@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart' hide completion;
 import 'package:smart_hunan_agri/models/agent_models.dart';
 
@@ -258,10 +259,12 @@ void main() {
     expect(
       tester
           .widget<IconButton>(
-            find.byWidgetPredicate((w) => w is IconButton && w.tooltip == '发送'),
+            find.byWidgetPredicate(
+              (w) => w is IconButton && w.tooltip == '停止生成',
+            ),
           )
           .onPressed,
-      isNull,
+      isNotNull,
     );
     gate.complete();
     await tester.pumpAndSettle();
@@ -334,11 +337,11 @@ void main() {
       tester
           .widget<IconButton>(
             find.byWidgetPredicate(
-              (widget) => widget is IconButton && widget.tooltip == '发送',
+              (widget) => widget is IconButton && widget.tooltip == '停止生成',
             ),
           )
           .onPressed,
-      isNull,
+      isNotNull,
     );
     await store.setEnabled(false);
     await tester.pump();
@@ -504,6 +507,7 @@ void main() {
   });
 
   testWidgets('实际作业工具确认后新增与完成，模型不能伪造 confirmed 绕过', (tester) async {
+    SharedPreferences.setMockInitialValues({});
     const channel = MethodChannel(
       'plugins.it_nomads.com/flutter_secure_storage',
     );

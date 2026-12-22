@@ -44,7 +44,7 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings lib test
 
       - name: Run tests
-        run: flutter test
+        run: flutter test --concurrency=1
 
   build-android:
     name: Build Android APK
@@ -74,13 +74,13 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build Android release APK
-        run: flutter build apk --release
+      - name: Build Android debug APK
+        run: flutter build apk --debug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: app-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: app-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 14
           if-no-files-found: error

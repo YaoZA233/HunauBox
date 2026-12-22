@@ -98,10 +98,23 @@ void main() {
     await tester.ensureVisible(find.text('2 门课'));
     await tester.tap(find.text('2 门课'));
     await tester.pumpAndSettle();
-    expect(find.text('课程名称完整显示示例甲'), findsOneWidget);
-    expect(find.text('农大综合实验楼A101教室'), findsOneWidget);
-    expect(find.text('课程名称完整显示示例乙'), findsOneWidget);
-    expect(find.text('农大综合实验楼B202教室'), findsOneWidget);
+    final overlapSheet = find.byType(BottomSheet);
+    expect(
+      find.descendant(of: overlapSheet, matching: find.text('课程名称完整显示示例甲')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: overlapSheet, matching: find.text('农大综合实验楼A101教室')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: overlapSheet, matching: find.text('课程名称完整显示示例乙')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: overlapSheet, matching: find.text('农大综合实验楼B202教室')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 }

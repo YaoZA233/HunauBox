@@ -482,13 +482,15 @@ class _AgentPageState extends ConsumerState<AgentPage>
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         forceMaterialTransparency: true,
-        leading: IconButton(
-          tooltip: '聊天记录',
-          onPressed: chats.loaded && chats.loadError == null
-              ? _openHistory
-              : null,
-          icon: const Icon(Icons.menu_rounded),
-        ),
+        leading: Navigator.of(context).canPop()
+            ? const BackButton()
+            : IconButton(
+                tooltip: '聊天记录',
+                onPressed: chats.loaded && chats.loadError == null
+                    ? _openHistory
+                    : null,
+                icon: const Icon(Icons.menu_rounded),
+              ),
         titleSpacing: 0,
         title: InkWell(
           borderRadius: BorderRadius.circular(20),
