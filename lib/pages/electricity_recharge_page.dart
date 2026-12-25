@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
@@ -6,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../widgets/top_fade_scroll_view.dart';
+import '../providers/background_provider.dart';
 import '../providers/campus_api_provider.dart';
 import '../services/app_logger.dart';
 import '../services/balance_insights_service.dart';
@@ -626,8 +627,14 @@ class _ElectricityRechargePageState
 
   Widget _buildPage(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    late final AppBackgroundSettings background;
+    try {
+      background = ref.watch(appBackgroundProvider);
+    } on StateError {
+      // Keep this page usable in lightweight widget tests without ProviderScope.
+      background = const AppBackgroundSettings();
+    }
     final amount = int.tryParse(_amountController.text.trim());
-    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     final canRecharge =
         _selectedArea != null &&
         _selectedBuilding != null &&
@@ -638,425 +645,444 @@ class _ElectricityRechargePageState
         amount >= 1 &&
         amount <= 1000 &&
         !_isPaying;
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        title: const Text('电费充值'),
-        actions: [
-          IconButton(
-            tooltip: '刷新电费余额',
-            onPressed: _isBalanceLoading || _selectedRoom == null
-                ? null
-                : _loadBalance,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
-      body: _isLoading
-          ? Padding(
-              padding: EdgeInsets.only(top: topInset),
-              child: const Center(child: CampusLoadingMark(size: 36)),
-            )
-          : _error != null
-          ? Padding(
-              padding: EdgeInsets.only(top: topInset),
-              child: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      _error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: _initData,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('重试'),
-                    ),
-                  ],
-                ),
+    final wallpaper = background.imagePath;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (wallpaper != null && File(wallpaper).existsSync())
+          Image.file(File(wallpaper), fit: BoxFit.cover)
+        else
+          ColoredBox(color: colors.surface),
+        ColoredBox(color: colors.surface.withValues(alpha: .48)),
+        Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            title: const Text('电费充值'),
+            backgroundColor: Colors.transparent,
+            scrolledUnderElevation: 0,
+            actions: [
+              IconButton(
+                tooltip: '刷新电费余额',
+                onPressed: _isBalanceLoading || _selectedRoom == null
+                    ? null
+                    : _loadBalance,
+                icon: const Icon(Icons.refresh_rounded),
               ),
-            )
-          : TopFadeScrollView(
-              topInset: topInset,
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(20, topInset + 12, 20, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 15),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerLow,
-                        border: Border.all(color: colors.outlineVariant),
-                        borderRadius: BorderRadius.circular(10),
+              const SizedBox(width: 8),
+            ],
+          ),
+          body: _isLoading
+              ? const Center(child: CampusLoadingMark(size: 36))
+              : _error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.bolt_rounded, size: 40, color: colors.error),
+                        const SizedBox(height: 12),
+                        Text(_error!, textAlign: TextAlign.center),
+                        const SizedBox(height: 16),
+                        FilledButton.icon(
+                          onPressed: _initData,
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('重试'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (!_editingRoom) ...[
+                        Text(
+                          '当前电费余额',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: colors.onSurfaceVariant),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          _balance == null
+                              ? (_isBalanceLoading ? '查询中…' : '—')
+                              : '${_balance!.balance} 元',
+                          style: Theme.of(context).textTheme.displaySmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -1,
+                              ),
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _balanceError ??
+                                    (_balanceUpdatedAt == null
+                                        ? '余额尚未更新'
+                                        : '更新于 ${_balanceUpdatedAt!.month}/${_balanceUpdatedAt!.day} ${_balanceUpdatedAt!.hour.toString().padLeft(2, '0')}:${_balanceUpdatedAt!.minute.toString().padLeft(2, '0')}'),
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: colors.onSurfaceVariant),
+                              ),
+                            ),
+                            if (_isBalanceLoading)
+                              const SizedBox(
+                                width: 15,
+                                height: 15,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                      ],
+                      Divider(
+                        color: colors.outlineVariant.withValues(alpha: .75),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.location_on_outlined,
+                              color: colors.primary,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '缴费房间',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium
+                                        ?.copyWith(
+                                          color: colors.onSurfaceVariant,
+                                        ),
+                                  ),
+                                  if (!_editingRoom)
+                                    Text(
+                                      _selectedRoom == null
+                                          ? '尚未选择房间'
+                                          : '${_selectedArea?.name} · ${_selectedBuilding?.name} · ${_selectedRoom?.name}',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            if (!_editingRoom)
+                              TextButton(
+                                onPressed: () => _initData(editRoom: true),
+                                child: const Text('更换房间'),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (_editingRoom) ...[
+                        const SizedBox(height: 8),
+                        _buildRoomSelectionBox(
+                          '校区',
+                          _areas.map((e) => e.name).toList(),
+                          _selectedArea?.name,
+                          (val) {
+                            if (val == null || _isPaying) return;
+                            final area = _areas.firstWhere(
+                              (e) => e.name == val,
+                            );
+                            setState(() {
+                              _selectedArea = area;
+                              _selectedBuilding = null;
+                              _selectedRoom = null;
+                              _buildings = [];
+                              _rooms = [];
+                              _balance = null;
+                            });
+                            _loadBuildings(area.name);
+                          },
+                          enabled: !_isPaying,
+                        ),
+                        const SizedBox(height: 10),
+                        _buildRoomSelectionBox(
+                          '楼栋',
+                          _buildings.map((e) => e.name).toList(),
+                          _selectedBuilding?.name,
+                          (val) {
+                            if (val == null ||
+                                _isPaying ||
+                                _selectedArea == null) {
+                              return;
+                            }
+                            final building = _buildings.firstWhere(
+                              (e) => e.name == val,
+                            );
+                            setState(() {
+                              _selectedBuilding = building;
+                              _selectedRoom = null;
+                              _rooms = [];
+                              _balance = null;
+                            });
+                            _loadRooms(_selectedArea!.name, building.name);
+                          },
+                          enabled: !_isPaying,
+                          isLoading: _isLoadingBuildings,
+                          errorText: _buildingError,
+                          onRetry: _selectedArea == null
+                              ? null
+                              : () => _loadBuildings(_selectedArea!.name),
+                        ),
+                        const SizedBox(height: 10),
+                        _buildRoomSelectionBox(
+                          '房间',
+                          _rooms.map((e) => e.name).toList(),
+                          _selectedRoom?.name,
+                          (val) async {
+                            if (val == null ||
+                                _isPaying ||
+                                _selectedArea == null ||
+                                _selectedBuilding == null) {
+                              return;
+                            }
+                            final room = _rooms.firstWhere(
+                              (e) => e.name == val,
+                            );
+                            setState(() {
+                              _selectedRoom = room;
+                              _balance = null;
+                              _balanceError = null;
+                              _balanceUpdatedAt = null;
+                              _balanceRequestId++;
+                            });
+                            await _saveCurrentSelection();
+                            if (mounted && _selectedRoom?.id == room.id) {
+                              await _loadBalance();
+                            }
+                          },
+                          enabled: !_isPaying,
+                          isLoading: _isLoadingRooms,
+                          errorText: _roomError,
+                          onRetry:
+                              _selectedArea == null || _selectedBuilding == null
+                              ? null
+                              : () => _loadRooms(
+                                  _selectedArea!.name,
+                                  _selectedBuilding!.name,
+                                ),
+                        ),
+                      ],
+                      const SizedBox(height: 18),
+                      Divider(
+                        color: colors.outlineVariant.withValues(alpha: .75),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
                         children: [
-                          Row(
-                            children: [
-                              Icon(Icons.bolt_rounded, color: colors.primary),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  '当前用电房间',
-                                  style: Theme.of(context).textTheme.titleSmall
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                              if (!_editingRoom)
-                                TextButton.icon(
-                                  onPressed: () => _initData(editRoom: true),
-                                  icon: const Icon(
-                                    Icons.edit_outlined,
-                                    size: 17,
-                                  ),
-                                  label: const Text('更换房间'),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
                           Text(
-                            _selectedRoom == null
-                                ? '尚未选择房间'
-                                : '${_selectedArea?.name} · ${_selectedBuilding?.name} · ${_selectedRoom?.name}',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(color: colors.onSurfaceVariant),
+                            '充值金额',
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w600),
                           ),
-                          const SizedBox(height: 16),
-                          Divider(height: 1, color: colors.outlineVariant),
-                          const SizedBox(height: 12),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '电费余额',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(
-                                            color: colors.onSurfaceVariant,
-                                          ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      _balance == null
-                                          ? (_isBalanceLoading ? '查询中' : '--')
-                                          : '${_balance!.balance} 元',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .headlineSmall
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (_isBalanceLoading)
-                                const Padding(
-                                  padding: EdgeInsets.only(bottom: 6),
-                                  child: SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CampusLoadingMark(size: 16),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
+                          const Spacer(),
                           Text(
-                            _balanceError ??
-                                (_balanceUpdatedAt == null
-                                    ? '余额尚未更新'
-                                    : '更新于 ${_balanceUpdatedAt!.month}/${_balanceUpdatedAt!.day} ${_balanceUpdatedAt!.hour.toString().padLeft(2, '0')}:${_balanceUpdatedAt!.minute.toString().padLeft(2, '0')}'),
+                            '单次 1–1000 元',
                             style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: _balanceError == null
-                                      ? colors.onSurfaceVariant
-                                      : colors.error,
-                                ),
+                                ?.copyWith(color: colors.onSurfaceVariant),
                           ),
                         ],
                       ),
-                    ),
-                    if (_editingRoom) ...[
+                      const SizedBox(height: 12),
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 3,
+                              crossAxisSpacing: 9,
+                              mainAxisSpacing: 9,
+                              childAspectRatio: 2.05,
+                            ),
+                        itemCount: _presetAmounts.length,
+                        itemBuilder: (context, index) =>
+                            _ElectricityAmountOption(
+                              amount: _presetAmounts[index],
+                              selected:
+                                  _selectedAmount == _presetAmounts[index],
+                              onTap: _isPaying
+                                  ? null
+                                  : () => _handlePresetAmountSelect(
+                                      _presetAmounts[index],
+                                    ),
+                            ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _amountController,
+                        enabled: !_isPaying,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        decoration: InputDecoration(
+                          labelText: '自定义金额',
+                          hintText: '输入整数金额',
+                          prefixText: '¥ ',
+                          suffixText: '元',
+                          filled: true,
+                          fillColor: colors.surface.withValues(alpha: .38),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(5),
+                            borderSide: BorderSide(
+                              color: colors.outlineVariant,
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(5),
+                            borderSide: BorderSide(
+                              color: colors.outlineVariant,
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(5),
+                            borderSide: BorderSide(
+                              color: colors.primary,
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                        onChanged: (value) => setState(
+                          () => _selectedAmount = double.tryParse(value),
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      Divider(
+                        color: colors.outlineVariant.withValues(alpha: .75),
+                      ),
                       const SizedBox(height: 16),
-                      _buildRoomSelectionBox(
-                        '校区',
-                        _areas.map((e) => e.name).toList(),
-                        _selectedArea?.name,
-                        (val) {
-                          if (val == null || _isPaying) return;
-                          final area = _areas.firstWhere((e) => e.name == val);
-                          setState(() {
-                            _selectedArea = area;
-                            _selectedBuilding = null;
-                            _selectedRoom = null;
-                            _buildings = [];
-                            _rooms = [];
-                            _balance = null;
-                          });
-                          _loadBuildings(area.name);
-                        },
-                        enabled: !_isPaying,
+                      Text(
+                        '支付方式',
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
-                      const SizedBox(height: 10),
-                      _buildRoomSelectionBox(
-                        '楼栋',
-                        _buildings.map((e) => e.name).toList(),
-                        _selectedBuilding?.name,
-                        (val) {
-                          if (val == null || _selectedArea == null) return;
-                          final building = _buildings.firstWhere(
-                            (e) => e.name == val,
-                          );
-                          setState(() {
-                            _selectedBuilding = building;
-                            _selectedRoom = null;
-                            _rooms = [];
-                            _balance = null;
-                          });
-                          _loadRooms(_selectedArea!.name, building.name);
-                        },
-                        enabled: !_isPaying,
-                        isLoading: _isLoadingBuildings,
-                        errorText: _buildingError,
-                        onRetry: _selectedArea == null
+                      const SizedBox(height: 6),
+                      _ElectricityPaymentCard(
+                        selected:
+                            _paymentMethod ==
+                            _ElectricityPaymentMethod.campusCard,
+                        icon: Icon(
+                          Icons.credit_card_outlined,
+                          color: colors.primary,
+                        ),
+                        title: '校园卡余额',
+                        subtitle: '使用校园卡完成缴费',
+                        onTap: _isPaying
                             ? null
-                            : () => _loadBuildings(_selectedArea!.name),
+                            : () => setState(
+                                () => _paymentMethod =
+                                    _ElectricityPaymentMethod.campusCard,
+                              ),
                       ),
-                      const SizedBox(height: 10),
-                      _buildRoomSelectionBox(
-                        '房间',
-                        _rooms.map((e) => e.name).toList(),
-                        _selectedRoom?.name,
-                        (val) async {
-                          if (val == null) return;
-                          final room = _rooms.firstWhere((e) => e.name == val);
-                          setState(() {
-                            _selectedRoom = room;
-                            _balance = null;
-                            _balanceError = null;
-                            _balanceUpdatedAt = null;
-                            _isBalanceLoading = false;
-                            _balanceRequestId++;
-                          });
-                          await _saveCurrentSelection();
-                          if (mounted && _selectedRoom?.id == room.id) {
-                            await _loadBalance();
-                          }
-                        },
-                        enabled: !_isPaying,
-                        isLoading: _isLoadingRooms,
-                        errorText: _roomError,
-                        onRetry:
-                            _selectedArea == null || _selectedBuilding == null
+                      _ElectricityPaymentCard(
+                        selected:
+                            _paymentMethod == _ElectricityPaymentMethod.wechat,
+                        icon: SvgPicture.string(
+                          kWechatSvg,
+                          width: 21,
+                          height: 21,
+                        ),
+                        title: '微信支付',
+                        subtitle: '使用微信完成付款',
+                        onTap: _isPaying
                             ? null
-                            : () => _loadRooms(
-                                _selectedArea!.name,
-                                _selectedBuilding!.name,
+                            : () => setState(
+                                () => _paymentMethod =
+                                    _ElectricityPaymentMethod.wechat,
+                              ),
+                      ),
+                      _ElectricityPaymentCard(
+                        selected:
+                            _paymentMethod == _ElectricityPaymentMethod.alipay,
+                        icon: SvgPicture.string(
+                          kAlipaySvg,
+                          width: 21,
+                          height: 21,
+                        ),
+                        title: '支付宝',
+                        subtitle: '使用支付宝完成付款',
+                        onTap: _isPaying
+                            ? null
+                            : () => setState(
+                                () => _paymentMethod =
+                                    _ElectricityPaymentMethod.alipay,
                               ),
                       ),
                     ],
-                    const SizedBox(height: 24),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '充值金额',
-                            style: Theme.of(context).textTheme.titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        Text(
-                          '1–1000 元',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: colors.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            crossAxisSpacing: 8,
-                            mainAxisSpacing: 8,
-                            childAspectRatio: 2.8,
-                          ),
-                      itemCount: _presetAmounts.length,
-                      itemBuilder: (context, index) => _ElectricityAmountOption(
-                        amount: _presetAmounts[index],
-                        selected: _selectedAmount == _presetAmounts[index],
-                        onTap: _isPaying
-                            ? null
-                            : () => _handlePresetAmountSelect(
-                                _presetAmounts[index],
-                              ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _amountController,
-                      enabled: !_isPaying,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: InputDecoration(
-                        labelText: '其他金额',
-                        prefixText: '¥ ',
-                        suffixText: '元',
-                        filled: true,
-                        fillColor: colors.surfaceContainerLow,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: colors.outlineVariant),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: colors.outlineVariant),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(
-                            color: colors.primary,
-                            width: 1.5,
-                          ),
-                        ),
-                      ),
-                      onChanged: (value) => setState(
-                        () => _selectedAmount = double.tryParse(value),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    Text(
-                      '支付方式',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        ChoiceChip(
-                          avatar: const Icon(
-                            Icons.credit_card_outlined,
-                            size: 18,
-                          ),
-                          label: const Text('校园卡'),
-                          selected:
-                              _paymentMethod ==
-                              _ElectricityPaymentMethod.campusCard,
-                          onSelected: _isPaying
-                              ? null
-                              : (_) => setState(
-                                  () => _paymentMethod =
-                                      _ElectricityPaymentMethod.campusCard,
-                                ),
-                        ),
-                        ChoiceChip(
-                          avatar: SvgPicture.string(
-                            kWechatSvg,
-                            width: 18,
-                            height: 18,
-                          ),
-                          label: const Text('微信支付'),
-                          selected:
-                              _paymentMethod ==
-                              _ElectricityPaymentMethod.wechat,
-                          onSelected: _isPaying
-                              ? null
-                              : (_) => setState(
-                                  () => _paymentMethod =
-                                      _ElectricityPaymentMethod.wechat,
-                                ),
-                        ),
-                        ChoiceChip(
-                          avatar: SvgPicture.string(
-                            kAlipaySvg,
-                            width: 18,
-                            height: 18,
-                          ),
-                          label: const Text('支付宝'),
-                          selected:
-                              _paymentMethod ==
-                              _ElectricityPaymentMethod.alipay,
-                          onSelected: _isPaying
-                              ? null
-                              : (_) => setState(
-                                  () => _paymentMethod =
-                                      _ElectricityPaymentMethod.alipay,
-                                ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-      bottomNavigationBar: _isLoading || _error != null
-          ? null
-          : SafeArea(
-              top: false,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  border: Border(top: BorderSide(color: colors.outlineVariant)),
-                ),
-                child: SizedBox(
-                  height: 50,
-                  child: FilledButton(
-                    onPressed: canRecharge
-                        ? () {
-                            switch (_paymentMethod) {
-                              case _ElectricityPaymentMethod.campusCard:
-                                _handleRecharge();
-                                break;
-                              case _ElectricityPaymentMethod.wechat:
-                                _handleThirdPartyRecharge(PaymentMethod.wechat);
-                                break;
-                              case _ElectricityPaymentMethod.alipay:
-                                _handleThirdPartyRecharge(PaymentMethod.alipay);
-                                break;
-                            }
-                          }
-                        : null,
-                    child: _isPaying
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CampusLoadingMark(
-                              size: 16,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Text(
-                            canRecharge
-                                ? '确认充值  ¥${amount.toString()}'
-                                : '选择充值金额',
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
                   ),
                 ),
-              ),
-            ),
+          bottomNavigationBar: _isLoading || _error != null
+              ? null
+              : SafeArea(
+                  top: false,
+                  child: Container(
+                    color: colors.surface.withValues(alpha: .72),
+                    padding: const EdgeInsets.fromLTRB(24, 10, 24, 12),
+                    child: FilledButton(
+                      onPressed: canRecharge
+                          ? () {
+                              switch (_paymentMethod) {
+                                case _ElectricityPaymentMethod.campusCard:
+                                  _handleRecharge();
+                                  break;
+                                case _ElectricityPaymentMethod.wechat:
+                                  _handleThirdPartyRecharge(
+                                    PaymentMethod.wechat,
+                                  );
+                                  break;
+                                case _ElectricityPaymentMethod.alipay:
+                                  _handleThirdPartyRecharge(
+                                    PaymentMethod.alipay,
+                                  );
+                                  break;
+                              }
+                            }
+                          : null,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(50),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      child: _isPaying
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CampusLoadingMark(
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(
+                              canRecharge
+                                  ? '确认充值  ¥${amount.toString()}'
+                                  : '选择充值金额',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+        ),
+      ],
     );
   }
 
@@ -1132,7 +1158,6 @@ class _ElectricityAmountOption extends StatelessWidget {
     required this.selected,
     required this.onTap,
   });
-
   final double amount;
   final bool selected;
   final VoidCallback? onTap;
@@ -1141,25 +1166,87 @@ class _ElectricityAmountOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Material(
-      color: selected ? colors.primaryContainer : colors.surface,
+      color: selected
+          ? colors.primary.withValues(alpha: .12)
+          : colors.surface.withValues(alpha: .34),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(5),
         side: BorderSide(
-          color: selected ? colors.primary : colors.outlineVariant,
-          width: selected ? 1.5 : 1,
+          color: selected
+              ? colors.primary
+              : colors.outlineVariant.withValues(alpha: .8),
+          width: selected ? 1.4 : .8,
         ),
       ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(5),
         child: Center(
           child: Text(
             '¥ ${amount.toStringAsFixed(0)}',
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
-              color: selected ? colors.onPrimaryContainer : colors.onSurface,
-              fontWeight: FontWeight.w700,
+              color: selected ? colors.primary : colors.onSurface,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ElectricityPaymentCard extends StatelessWidget {
+  const _ElectricityPaymentCard({
+    required this.selected,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+  final bool selected;
+  final Widget icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        child: Row(
+          children: [
+            icon,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              selected
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_unchecked,
+              size: 20,
+              color: selected ? colors.primary : colors.outline,
+            ),
+          ],
         ),
       ),
     );

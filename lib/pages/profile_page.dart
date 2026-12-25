@@ -1,5 +1,8 @@
 import '../services/local_campus_bridge.dart';
+import '../services/local_avatar_store.dart';
 import 'dart:io';
+
+import 'package:image_picker/image_picker.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,11 +14,12 @@ import '../services/agent_conversation_store.dart';
 import '../services/agent_memory_store.dart';
 import '../services/secure_storage_helper.dart';
 import 'about_page.dart';
+import 'avatar_crop_page.dart';
 import '../widgets/top_fade_scroll_view.dart';
 import 'help_feedback_page.dart';
 import 'settings_page.dart';
 
-class ProfilePage extends StatelessWidget {
+class ProfilePage extends StatefulWidget {
   final String? realName;
   final String? avatarUrl;
   final String? localAvatarPath;
@@ -34,6 +38,49 @@ class ProfilePage extends StatelessWidget {
     this.isLoggedIn = true,
     this.onLogin,
   });
+
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  final _avatarPicker = ImagePicker();
+  final _localAvatarStore = LocalAvatarStore();
+  String? _localAvatarPath;
+
+  @override
+  void initState() {
+    super.initState();
+    _localAvatarPath = widget.localAvatarPath;
+  }
+
+  Future<void> _pickLocalAvatar() async {
+    try {
+      final image = await _avatarPicker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 96,
+      );
+      if (image == null || !mounted) return;
+      final bytes = await Navigator.of(context).push<List<int>>(
+        MaterialPageRoute(
+          builder: (_) => AvatarCropPage(imagePath: image.path),
+        ),
+      );
+      if (bytes == null || !mounted) return;
+      final path = await _localAvatarStore.saveBytes(bytes);
+      if (mounted) setState(() => _localAvatarPath = path);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('无法设置头像，请检查图片权限或更换图片')));
+    }
+  }
+
+  Future<void> _restoreDefaultAvatar() async {
+    await _localAvatarStore.clear();
+    if (mounted) setState(() => _localAvatarPath = null);
+  }
 
   Future<void> _handleLogout(BuildContext context) async {
     final container = ProviderScope.containerOf(context, listen: false);
@@ -73,7 +120,7 @@ class ProfilePage extends StatelessWidget {
     try {
       await container.read(appCookieManagerProvider).clearAllCookies();
     } catch (_) {}
-    onLogout();
+    widget.onLogout();
     if (context.mounted) {
       Navigator.pop(context);
     }
@@ -82,17 +129,17 @@ class ProfilePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final displayAvatarPath = localAvatarPath?.isNotEmpty == true
-        ? localAvatarPath
-        : avatarUrl;
+    final displayAvatarPath = _localAvatarPath?.isNotEmpty == true
+        ? _localAvatarPath
+        : widget.avatarUrl;
     final hasAvatar = displayAvatarPath != null && displayAvatarPath.isNotEmpty;
-    final displayName = !isLoggedIn
+    final displayName = !widget.isLoggedIn
         ? '未登录'
-        : realName?.trim().isNotEmpty == true
-        ? realName!
+        : widget.realName?.trim().isNotEmpty == true
+        ? widget.realName!
         : '校园用户';
-    final displayStudentId = studentId?.trim().isNotEmpty == true
-        ? studentId!
+    final displayStudentId = widget.studentId?.trim().isNotEmpty == true
+        ? widget.studentId!
         : '暂未获取';
 
     final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
@@ -114,19 +161,55 @@ class ProfilePage extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  CircleAvatar(
-                    radius: 30,
-                    backgroundColor: colors.primaryContainer,
-                    backgroundImage: hasAvatar
-                        ? FileImage(File(displayAvatarPath))
-                        : null,
-                    child: hasAvatar
-                        ? null
-                        : Icon(
-                            Icons.person_outline_rounded,
-                            size: 30,
-                            color: colors.onPrimaryContainer,
+                  Semantics(
+                    button: true,
+                    label: '更换本地头像',
+                    child: InkWell(
+                      key: const ValueKey('profile-avatar-button'),
+                      customBorder: const CircleBorder(),
+                      onTap: _pickLocalAvatar,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          CircleAvatar(
+                            radius: 30,
+                            backgroundColor: colors.primaryContainer,
+                            backgroundImage: hasAvatar
+                                ? FileImage(File(displayAvatarPath))
+                                : null,
+                            child: hasAvatar
+                                ? null
+                                : Icon(
+                                    Icons.person_outline_rounded,
+                                    size: 30,
+                                    color: colors.onPrimaryContainer,
+                                  ),
                           ),
+                          Positioned(
+                            right: -2,
+                            bottom: -2,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: colors.primary,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: colors.surfaceContainerLowest,
+                                  width: 2,
+                                ),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(4),
+                                child: Icon(
+                                  Icons.edit_rounded,
+                                  size: 12,
+                                  color: colors.onPrimary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
@@ -143,7 +226,7 @@ class ProfilePage extends StatelessWidget {
                         ),
                         const SizedBox(height: 5),
                         Text(
-                          isLoggedIn
+                          widget.isLoggedIn
                               ? '学号 $displayStudentId'
                               : '登录后使用校园服务，设置无需登录',
                           style: TextStyle(
@@ -151,6 +234,19 @@ class ProfilePage extends StatelessWidget {
                             color: colors.onSurfaceVariant,
                           ),
                         ),
+                        if (_localAvatarPath != null)
+                          TextButton.icon(
+                            onPressed: _restoreDefaultAvatar,
+                            icon: const Icon(
+                              Icons.restart_alt_rounded,
+                              size: 17,
+                            ),
+                            label: const Text('恢复默认头像'),
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -216,12 +312,14 @@ class ProfilePage extends StatelessWidget {
             ),
             const SizedBox(height: 36),
             OutlinedButton.icon(
-              onPressed: isLoggedIn ? () => _handleLogout(context) : onLogin,
+              onPressed: widget.isLoggedIn
+                  ? () => _handleLogout(context)
+                  : widget.onLogin,
               icon: Icon(
-                isLoggedIn ? Icons.logout_rounded : Icons.login_rounded,
+                widget.isLoggedIn ? Icons.logout_rounded : Icons.login_rounded,
                 size: 19,
               ),
-              label: Text(isLoggedIn ? '退出登录' : '登录校园账号'),
+              label: Text(widget.isLoggedIn ? '退出登录' : '登录校园账号'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: colors.error,
                 side: BorderSide(color: colors.error.withValues(alpha: 0.45)),

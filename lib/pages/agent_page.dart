@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -67,7 +69,15 @@ class _AgentPageState extends ConsumerState<AgentPage>
   );
   String? _conversationId;
   bool _chatsReady = false;
-  int _selectedMode = 0;
+  final List<PlatformFile> _attachments = [];
+  int _welcomeMessageIndex = 0;
+  static const _welcomeMessages = [
+    '今天，想聊点什么？\n看你的了！',
+    '课程、作业或校园生活，\n我都可以帮你看看。',
+    '有问题尽管说，\n我们一起把它理清楚。',
+    '今天也来点效率，\n先从你最想做的开始吧。',
+    '需要我帮忙整理资料？\n发给我就好。',
+  ];
   String? _localAvatarPath;
   final _avatarStore = LocalAvatarStore();
   late final AnimationController _ambientController = AnimationController(
@@ -247,7 +257,7 @@ class _AgentPageState extends ConsumerState<AgentPage>
     final config = ref.read(agentSettingsProvider).config;
     if (_busy ||
         !_chatsReady ||
-        text.isEmpty ||
+        (text.isEmpty && _attachments.isEmpty) ||
         !config.enabled ||
         !config.isConfigured) {
       return;
@@ -281,21 +291,53 @@ class _AgentPageState extends ConsumerState<AgentPage>
     }
     _conversationId ??=
         '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 32)}';
+    final attachmentParts = <Map<String, dynamic>>[];
+    final displayParts = <String>[];
+    for (final file in _attachments) {
+      final bytes = file.bytes;
+      if (bytes == null) continue;
+      final ext = (file.extension ?? '').toLowerCase();
+      if (const {'png', 'jpg', 'jpeg', 'webp', 'gif'}.contains(ext)) {
+        final mime = ext == 'jpg' ? 'jpeg' : ext;
+        attachmentParts.add({
+          'type': 'image_url',
+          'image_url': {
+            'url': 'data:image/$mime;base64,${base64Encode(bytes)}',
+          },
+        });
+        displayParts.add('[图片：${file.name}]');
+      } else {
+        final content = utf8.decode(bytes, allowMalformed: true);
+        attachmentParts.add({
+          'type': 'text',
+          'text': '文件：${file.name}\n$content',
+        });
+        displayParts.add('[文件：${file.name}]');
+      }
+    }
+    final displayText = [if (text.isNotEmpty) text, ...displayParts].join('\n');
+    final userContent = attachmentParts.isEmpty
+        ? text
+        : [
+            if (text.isNotEmpty) {'type': 'text', 'text': text},
+            ...attachmentParts,
+          ];
     final requestHistory = [
       ..._history,
-      {'role': 'user', 'content': text},
+      {'role': 'user', 'content': userContent},
     ];
     setState(() {
       _busy = true;
       _error = null;
       _activity = '正在思考';
       _turnStarted = true;
-      _messages.add(AgentDisplayMessage('user', text));
+      _messages.add(AgentDisplayMessage('user', displayText));
       _history = [
         ...requestHistory,
         {'role': 'assistant', 'content': agentInterruptedText},
       ];
       _input.clear();
+      _attachments.clear();
     });
     _scrollToEnd();
     try {
@@ -428,37 +470,70 @@ class _AgentPageState extends ConsumerState<AgentPage>
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.today_outlined),
-              title: const Text('查询今天的课程'),
-              subtitle: const Text('查看上课时间和教室'),
-              onTap: () => Navigator.pop(sheetContext, '今天有哪些课，分别在哪上？'),
+              leading: const Icon(Icons.image_outlined),
+              title: const Text('上传图片'),
+              subtitle: const Text('支持 PNG、JPG、WebP、GIF'),
+              onTap: () => Navigator.pop(sheetContext, 'image'),
             ),
             ListTile(
-              leading: const Icon(Icons.assignment_outlined),
-              title: const Text('查看待办作业'),
-              subtitle: const Text('列出还没有完成的作业'),
-              onTap: () => Navigator.pop(sheetContext, '列出还没完成的作业'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.tune_rounded),
-              title: const Text('Agent 设置'),
-              subtitle: const Text('修改模型服务和连接配置'),
-              onTap: () => Navigator.pop(sheetContext, 'settings'),
+              leading: const Icon(Icons.attach_file_rounded),
+              title: const Text('上传文件'),
+              subtitle: const Text('可上传文本、表格或代码文件'),
+              onTap: () => Navigator.pop(sheetContext, 'file'),
             ),
           ],
         ),
       ),
     );
     if (!mounted || action == null) return;
-    if (action == 'settings') {
-      await Navigator.push(
-        context,
-        MaterialPageRoute<void>(builder: (_) => const AgentSettingsPage()),
-      );
-      return;
+    final result = await FilePicker.pickFiles(
+      type: action == 'image' ? FileType.image : FileType.any,
+      allowMultiple: true,
+      withData: true,
+    );
+    if (!mounted || result == null) return;
+    const textExtensions = {
+      'txt',
+      'md',
+      'csv',
+      'json',
+      'yaml',
+      'yml',
+      'xml',
+      'html',
+      'css',
+      'dart',
+      'py',
+      'js',
+      'ts',
+      'log',
+    };
+    final accepted = <PlatformFile>[];
+    var skipped = 0;
+    var availableBytes =
+        10 * 1024 * 1024 -
+        _attachments.fold<int>(0, (sum, file) => sum + file.size);
+    for (final file in result.files) {
+      final ext = (file.extension ?? '').toLowerCase();
+      final isImage = const {'png', 'jpg', 'jpeg', 'webp', 'gif'}.contains(ext);
+      if (file.size > 5 * 1024 * 1024 ||
+          file.size > availableBytes ||
+          file.bytes == null ||
+          (!isImage && !textExtensions.contains(ext))) {
+        skipped++;
+      } else {
+        accepted.add(file);
+        availableBytes -= file.size;
+      }
     }
-    _input.text = action;
-    _input.selection = TextSelection.collapsed(offset: _input.text.length);
+    if (accepted.isNotEmpty) {
+      setState(() => _attachments.addAll(accepted));
+    }
+    if (skipped > 0 && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('暂支持图片和文本类文件（TXT、MD、CSV、JSON、代码等）')),
+      );
+    }
   }
 
   @override
@@ -492,33 +567,19 @@ class _AgentPageState extends ConsumerState<AgentPage>
                 icon: const Icon(Icons.menu_rounded),
               ),
         titleSpacing: 0,
-        title: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(builder: (_) => const AgentSettingsPage()),
-          ),
-          child: const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    'Agent',
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
-                  ),
+        title: const Padding(
+          padding: EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  'Agent',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
                 ),
-                SizedBox(width: 6),
-                Text('自动', style: TextStyle(color: Colors.grey, fontSize: 14)),
-                Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  color: Colors.grey,
-                  size: 20,
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
         actions: [
@@ -614,11 +675,6 @@ class _AgentPageState extends ConsumerState<AgentPage>
                             topInset: topInset,
                             child: _buildSetup(store, topInset),
                           )
-                        : _selectedMode == 1
-                        ? TopFadeScrollView(
-                            topInset: topInset,
-                            child: _buildTasks(available),
-                          )
                         : _messages.isEmpty
                         ? TopFadeScrollView(
                             topInset: topInset,
@@ -640,8 +696,6 @@ class _AgentPageState extends ConsumerState<AgentPage>
                             ),
                           ),
                   ),
-                  if (store.loaded && config.enabled && config.isConfigured)
-                    _buildModeSelector(colors),
                   if (_busy)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -695,7 +749,7 @@ class _AgentPageState extends ConsumerState<AgentPage>
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               IconButton(
-                                tooltip: '快捷操作',
+                                tooltip: '上传图片或文件',
                                 onPressed: available && !_busy
                                     ? _showComposerActions
                                     : null,
@@ -725,6 +779,28 @@ class _AgentPageState extends ConsumerState<AgentPage>
                                   onSubmitted: (_) => _startSend(),
                                 ),
                               ),
+                              if (_attachments.isNotEmpty)
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      '${_attachments.length} 个附件',
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.labelSmall,
+                                    ),
+                                    IconButton(
+                                      tooltip: '移除所有附件',
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () =>
+                                          setState(_attachments.clear),
+                                      icon: const Icon(
+                                        Icons.close_rounded,
+                                        size: 18,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               IconButton.filled(
                                 tooltip: _busy ? '停止生成' : '发送',
                                 onPressed: _busy
@@ -823,20 +899,35 @@ class _AgentPageState extends ConsumerState<AgentPage>
                 AnimatedBuilder(
                   animation: _ambientController,
                   builder: (context, child) => Transform.scale(
-                    scale: 0.97 + _ambientController.value * 0.06,
+                    scale: 0.94 + _ambientController.value * 0.12,
                     child: child,
                   ),
                   child: const _AgentSparkleMark(color: Color(0xFF448AFF)),
                 ),
                 const SizedBox(height: 30),
-                Text(
-                  '今天，想聊点什么？\n看你的了！',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontSize: 31,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: -.8,
-                    height: 1.35,
+                Semantics(
+                  button: true,
+                  label: '更换欢迎语',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => setState(
+                      () => _welcomeMessageIndex =
+                          (_welcomeMessageIndex + 1) % _welcomeMessages.length,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Text(
+                        _welcomeMessages[_welcomeMessageIndex],
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(
+                              fontSize: 31,
+                              fontWeight: FontWeight.w500,
+                              letterSpacing: -.8,
+                              height: 1.35,
+                            ),
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -846,114 +937,6 @@ class _AgentPageState extends ConsumerState<AgentPage>
       );
     },
   );
-
-  Widget _buildModeSelector(ColorScheme colors) => Padding(
-    padding: const EdgeInsets.only(top: 2, bottom: 4),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        for (final (index, label) in [(0, '聊天'), (1, '任务')]) ...[
-          if (index == 1) const SizedBox(width: 4),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
-            decoration: BoxDecoration(
-              color: _selectedMode == index
-                  ? (Theme.of(context).brightness == Brightness.dark
-                        ? colors.surfaceContainerHigh
-                        : Colors.white)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(28),
-              boxShadow: _selectedMode == index
-                  ? [
-                      BoxShadow(
-                        color: colors.shadow.withValues(alpha: .06),
-                        blurRadius: 12,
-                        offset: const Offset(0, 3),
-                      ),
-                    ]
-                  : const [],
-            ),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(28),
-              onTap: () => setState(() => _selectedMode = index),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 9,
-                ),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: _selectedMode == index
-                        ? FontWeight.w600
-                        : FontWeight.w500,
-                    color: colors.onSurface,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ],
-    ),
-  );
-
-  Widget _buildTasks(bool available) {
-    final colors = Theme.of(context).colorScheme;
-    const tasks = <({IconData icon, String title, String prompt})>[
-      (
-        icon: Icons.calendar_month_outlined,
-        title: '查看今天的课程',
-        prompt: '今天有哪些课，分别在哪上？',
-      ),
-      (icon: Icons.assignment_outlined, title: '查看待办作业', prompt: '列出还没完成的作业'),
-      (
-        icon: Icons.account_balance_wallet_outlined,
-        title: '查询宿舍电费',
-        prompt: '查询宿舍电费余额',
-      ),
-      (icon: Icons.fact_check_outlined, title: '待填写问卷', prompt: '有哪些待填写的学工问卷？'),
-    ];
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 96, 20, 20),
-      children: [
-        Text(
-          '你可以交给我',
-          style: Theme.of(
-            context,
-          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 16),
-        for (final task in tasks)
-          Card(
-            color: colors.surface.withValues(alpha: .82),
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(22),
-              side: BorderSide(
-                color: colors.outlineVariant.withValues(alpha: .25),
-              ),
-            ),
-            child: ListTile(
-              leading: Icon(task.icon, color: colors.primary),
-              title: Text(task.title),
-              trailing: const Icon(Icons.arrow_forward_rounded, size: 18),
-              onTap: available
-                  ? () {
-                      _input.text = task.prompt;
-                      _input.selection = TextSelection.collapsed(
-                        offset: _input.text.length,
-                      );
-                      setState(() => _selectedMode = 0);
-                    }
-                  : null,
-            ),
-          ),
-      ],
-    );
-  }
 }
 
 class _AgentAmbientBackground extends StatelessWidget {
@@ -988,45 +971,62 @@ class _AgentAmbientPainter extends CustomPainter {
       dark ? const Color(0xFF111318) : const Color(0xFFFCFCFD),
       BlendMode.src,
     );
-    final baseAlpha = dark ? .13 : .30;
+    final baseAlpha = dark ? .22 : .48;
     final blobs = [
       (
-        Offset(size.width * (.22 + .06 * t), size.height * (.98 - .025 * t)),
-        size.width * .92,
-        const Color(0xFF64B5F6),
+        Offset(size.width * (.18 + .18 * t), size.height * (.92 - .10 * t)),
+        size.width * 1.02,
+        const Color(0xFF54C8FF),
         baseAlpha,
       ),
       (
-        Offset(size.width * (.78 - .08 * t), size.height * (.88 - .06 * t)),
-        size.width * .70,
-        const Color(0xFF82C9FF),
-        baseAlpha * .84,
+        Offset(size.width * (.88 - .20 * t), size.height * (.83 - .12 * t)),
+        size.width * .78,
+        const Color(0xFF9C7BFF),
+        baseAlpha * .88,
       ),
       (
-        Offset(size.width * (.52 + .04 * t), size.height * (.75 + .02 * t)),
-        size.width * .46,
-        const Color(0xFFB5A5FF),
-        baseAlpha * .32,
+        Offset(size.width * (.48 - .10 * t), size.height * (.68 + .06 * t)),
+        size.width * .58,
+        const Color(0xFFFF8DAA),
+        baseAlpha * .62,
       ),
       (
-        Offset(size.width * (.12 + .08 * t), size.height * (.78 - .03 * t)),
-        size.width * .42,
-        const Color(0xFF75E4D0),
-        baseAlpha * .24,
+        Offset(size.width * (.12 + .13 * t), size.height * (.75 - .08 * t)),
+        size.width * .50,
+        const Color(0xFF77E4C5),
+        baseAlpha * .48,
       ),
     ];
     for (final (center, radius, color, alpha) in blobs) {
       final paint = Paint()
         ..shader = RadialGradient(
           colors: [
-            color.withValues(alpha: alpha * (.86 + .2 * t)),
-            color.withValues(alpha: alpha * .42),
+            color.withValues(alpha: alpha * (.82 + .36 * t)),
+            color.withValues(alpha: alpha * .48),
             Colors.transparent,
           ],
           stops: const [0, .45, 1],
         ).createShader(Rect.fromCircle(center: center, radius: radius));
       canvas.drawCircle(center, radius, paint);
     }
+    final colorWash = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment(-1 + t * .45, -.8),
+        end: Alignment(1 - t * .4, 1),
+        colors: dark
+            ? [
+                const Color(0xFF211B3D).withValues(alpha: .42),
+                const Color(0xFF102B36).withValues(alpha: .32),
+                const Color(0xFF321F2A).withValues(alpha: .30),
+              ]
+            : [
+                const Color(0xFFFFE2EC).withValues(alpha: .24),
+                const Color(0xFFE7DEFF).withValues(alpha: .20),
+                const Color(0xFFD7F6FF).withValues(alpha: .28),
+              ],
+      ).createShader(Offset.zero & size);
+    canvas.drawRect(Offset.zero & size, colorWash);
     final haze = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,

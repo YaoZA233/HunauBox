@@ -26,7 +26,7 @@ final veryLongVariableName = 'abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmn
 ''';
 
 void main() {
-  testWidgets('标题、粗体、列表、表格和代码按 Markdown 渲染且可选择', (tester) async {
+  testWidgets('标题、粗体、列表、表格和代码按 Markdown 渲染', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
@@ -42,8 +42,37 @@ void main() {
     expect(find.byType(Table), findsOneWidget);
     expect(
       tester.widget<MarkdownBody>(find.byType(MarkdownBody)).selectable,
-      isTrue,
+      isFalse,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('拖动 Markdown 文字时由外层页面接管纵向滚动', (tester) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    final markdown = List.generate(
+      24,
+      (index) => '第 ${index + 1} 行：这是一段用于验证页面滚动手势的内容。',
+    ).join('\n\n');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            controller: controller,
+            child: AppMarkdown(data: markdown),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.drag(
+      find.text('第 1 行：这是一段用于验证页面滚动手势的内容。'),
+      const Offset(0, -240),
+    );
+    await tester.pumpAndSettle();
+
+    expect(controller.offset, greaterThan(0));
     expect(tester.takeException(), isNull);
   });
 

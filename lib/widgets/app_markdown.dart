@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Shared, selectable Markdown for release notes and chat content.
+/// Shared Markdown for release notes and chat content.
 class AppMarkdown extends StatelessWidget {
   const AppMarkdown({
     super.key,
@@ -58,7 +58,10 @@ class AppMarkdown extends StatelessWidget {
         style!.copyWith(color: color, height: 1.4, fontWeight: FontWeight.w700);
     return MarkdownBody(
       data: data,
-      selectable: true,
+      // Keep vertical drags in the surrounding page/chat scrollable. Selection
+      // mode installs a competing text-selection gesture recognizer on every
+      // paragraph, making ordinary scrolling feel like dragging the text.
+      selectable: false,
       fitContent: false,
       softLineBreak: true,
       onTapLink: (_, href, _) => _openLink(context, href),

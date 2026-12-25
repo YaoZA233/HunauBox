@@ -5,7 +5,6 @@ import 'dart:ui';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../models/timetable_adjustment.dart';
 import '../models/quick_action_item.dart';
@@ -37,7 +36,6 @@ import 'empty_classroom_page.dart';
 import 'score_page.dart';
 import 'timetable_page.dart';
 import 'profile_page.dart';
-import 'avatar_crop_page.dart';
 import 'campus_card_recharge_page.dart';
 import 'campus_card_bill_page.dart';
 import 'campus_card_webview_page.dart';
@@ -82,7 +80,6 @@ class _HomePageState extends ConsumerState<HomePage>
   String? _realName;
   String? _avatarUrl;
   String? _localAvatarPath;
-  final _avatarPicker = ImagePicker();
   final _localAvatarStore = LocalAvatarStore();
   bool _attemptedAutoLogin = false;
 
@@ -187,27 +184,7 @@ class _HomePageState extends ConsumerState<HomePage>
     if (!mounted) return;
 
     if (_isLoggedIn) {
-      final storage = SecureStorageHelper();
-      final username = await storage.getUsername();
-      if (!mounted) return;
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => ProfilePage(
-            realName: _realName,
-            avatarUrl: _avatarUrl,
-            localAvatarPath: _localAvatarPath,
-            studentId: username,
-            onLogout: () {
-              setState(() {
-                _isLoggedIn = false;
-                _realName = null;
-                _avatarUrl = null;
-              });
-            },
-          ),
-        ),
-      );
+      await _openProfile();
       return;
     }
 
@@ -250,72 +227,6 @@ class _HomePageState extends ConsumerState<HomePage>
     if (mounted) setState(() => _localAvatarPath = path);
   }
 
-  Future<void> _showAvatarOptions() async {
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: Text(_localAvatarPath == null ? '设置本地头像' : '更换本地头像'),
-              subtitle: const Text('仅在本软件显示，不会同步到学习通'),
-              onTap: () => Navigator.pop(context, 'choose'),
-            ),
-            if (_localAvatarPath != null)
-              ListTile(
-                leading: const Icon(Icons.person_remove_outlined),
-                title: const Text('恢复默认头像'),
-                onTap: () => Navigator.pop(context, 'reset'),
-              ),
-            ListTile(
-              leading: Icon(_isLoggedIn ? Icons.person_outline : Icons.login),
-              title: Text(_isLoggedIn ? '个人中心' : '登录 / 个人中心'),
-              onTap: () => Navigator.pop(context, 'profile'),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-
-    if (!mounted || action == null) return;
-    switch (action) {
-      case 'choose':
-        await _pickLocalAvatar();
-      case 'reset':
-        await _localAvatarStore.clear();
-        if (mounted) setState(() => _localAvatarPath = null);
-      case 'profile':
-        await _openProfile();
-    }
-  }
-
-  Future<void> _pickLocalAvatar() async {
-    try {
-      final image = await _avatarPicker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 96,
-      );
-      if (image == null || !mounted) return;
-      final bytes = await Navigator.of(context).push<List<int>>(
-        MaterialPageRoute(
-          builder: (_) => AvatarCropPage(imagePath: image.path),
-        ),
-      );
-      if (bytes == null || !mounted) return;
-      final path = await _localAvatarStore.saveBytes(bytes);
-      if (mounted) setState(() => _localAvatarPath = path);
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('无法设置头像，请检查图片权限或更换图片')));
-    }
-  }
-
   /// 头像统一进入个人中心；即使未登录也可访问设置。
   Future<void> _openProfile() async {
     if (!_isLoggedIn && await AuthGuard.hasSavedCredentials()) {
@@ -348,6 +259,7 @@ class _HomePageState extends ConsumerState<HomePage>
         ),
       ),
     );
+    await _loadLocalAvatar();
   }
 
   Future<void> _performLogin(
@@ -599,9 +511,9 @@ class _HomePageState extends ConsumerState<HomePage>
     final colors = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
-      label: '头像选项与个人中心',
+      label: '打开个人中心',
       child: AppPressable(
-        onTap: _isLoading ? null : _showAvatarOptions,
+        onTap: _isLoading ? null : _openProfile,
         borderRadius: BorderRadius.circular(24),
         child: Stack(
           clipBehavior: Clip.none,
@@ -895,7 +807,7 @@ class _HomePageState extends ConsumerState<HomePage>
               ),
             ),
             GestureDetector(
-              onTap: _isLoading ? null : _showAvatarOptions,
+              onTap: _isLoading ? null : _openProfile,
               child: Stack(
                 alignment: Alignment.center,
                 children: [

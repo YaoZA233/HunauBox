@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
@@ -6,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../widgets/top_fade_scroll_view.dart';
+import '../providers/background_provider.dart';
 import '../providers/campus_api_provider.dart';
 import '../services/app_logger.dart';
 import '../services/balance_insights_service.dart';
@@ -140,262 +141,253 @@ class _CampusCardRechargePageState
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    late final AppBackgroundSettings background;
+    try {
+      background = ref.watch(appBackgroundProvider);
+    } on StateError {
+      // Keep this page usable in lightweight widget tests without ProviderScope.
+      background = const AppBackgroundSettings();
+    }
     final amount = int.tryParse(_amountController.text.trim());
-    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     final canRecharge =
         _info != null && amount != null && amount >= 1 && amount <= 1000;
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        title: const Text('校园卡充值'),
-        actions: [
-          IconButton(
-            tooltip: '刷新余额',
-            onPressed: _isRefreshing ? null : _loadInfo,
-            icon: const Icon(Icons.refresh_rounded),
+    final wallpaper = background.imagePath;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (wallpaper != null && File(wallpaper).existsSync())
+          Image.file(File(wallpaper), fit: BoxFit.cover)
+        else
+          ColoredBox(color: colors.surface),
+        ColoredBox(color: colors.surface.withValues(alpha: .48)),
+        Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            title: const Text('校园卡充值'),
+            backgroundColor: Colors.transparent,
+            scrolledUnderElevation: 0,
+            actions: [
+              IconButton(
+                tooltip: '刷新余额',
+                onPressed: _isRefreshing ? null : _loadInfo,
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+              IconButton(
+                tooltip: '校园卡账单',
+                icon: const Icon(Icons.receipt_long_outlined),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const CampusCardBillPage()),
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
           ),
-          IconButton(
-            tooltip: '校园卡账单',
-            icon: const Icon(Icons.receipt_long_outlined),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const CampusCardBillPage()),
-            ),
-          ),
-        ],
-      ),
-      body: _isLoading
-          ? Padding(
-              padding: EdgeInsets.only(top: topInset),
-              child: const Center(child: CampusLoadingMark(size: 36)),
-            )
-          : _error != null
-          ? Padding(
-              padding: EdgeInsets.only(top: topInset),
-              child: _RechargeError(message: _error!, onRetry: _loadInfo),
-            )
-          : TopFadeScrollView(
-              topInset: topInset,
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(20, topInset + 12, 20, 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: colors.outlineVariant),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+          body: _isLoading
+              ? const Center(child: CampusLoadingMark(size: 36))
+              : _error != null
+              ? _RechargeError(message: _error!, onRetry: _loadInfo)
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.credit_card_outlined,
-                                color: colors.primary,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      _info?.name ?? '校园卡',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleSmall
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '卡号 ${_info?.idserial ?? '---'}',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(
-                                            color: colors.onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (_isRefreshing)
-                                const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CampusLoadingMark(size: 16),
-                                ),
-                            ],
+                          Icon(
+                            Icons.credit_card_outlined,
+                            color: colors.primary,
                           ),
-                          const SizedBox(height: 20),
-                          Text(
-                            '可用余额',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: colors.onSurfaceVariant),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '¥ ${_info?.balance ?? '0.00'}',
-                            style: Theme.of(context).textTheme.headlineMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            _refreshError ??
-                                (_updatedAt == null
-                                    ? '余额尚未更新'
-                                    : '更新于 ${_updatedAt!.month}/${_updatedAt!.day} ${_updatedAt!.hour.toString().padLeft(2, '0')}:${_updatedAt!.minute.toString().padLeft(2, '0')}'),
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: _refreshError == null
-                                      ? colors.onSurfaceVariant
-                                      : colors.error,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _info?.name ?? '校园卡',
+                                  style: Theme.of(context).textTheme.titleMedium
+                                      ?.copyWith(fontWeight: FontWeight.w600),
                                 ),
+                                Text(
+                                  '卡号 ${_info?.idserial ?? '---'}',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: colors.onSurfaceVariant,
+                                      ),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 24),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '选择充值金额',
-                            style: Theme.of(context).textTheme.titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        Text(
-                          '1–1000 元',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: colors.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 3,
-                            crossAxisSpacing: 8,
-                            mainAxisSpacing: 8,
-                            childAspectRatio: 2.25,
-                          ),
-                      itemCount: _presetAmounts.length,
-                      itemBuilder: (context, index) {
-                        final value = _presetAmounts[index];
-                        final selected = _selectedAmount == value;
-                        return _AmountOption(
-                          amount: value,
-                          selected: selected,
-                          onTap: () => _handlePresetAmountSelect(value),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _amountController,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: InputDecoration(
-                        labelText: '其他金额',
-                        prefixText: '¥ ',
-                        suffixText: '元',
-                        filled: true,
-                        fillColor: colors.surfaceContainerLow,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: colors.outlineVariant),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: colors.outlineVariant),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(
-                            color: colors.primary,
-                            width: 1.5,
-                          ),
+                      const SizedBox(height: 24),
+                      Text(
+                        '当前可用余额',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
                         ),
                       ),
-                      onChanged: (_) => setState(() => _selectedAmount = null),
-                    ),
-                    const SizedBox(height: 24),
-                    Text(
-                      '支付方式',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                      const SizedBox(height: 3),
+                      Text(
+                        '¥ ${_info?.balance ?? '0.00'}',
+                        style: Theme.of(context).textTheme.displaySmall
+                            ?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -1,
+                            ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        ChoiceChip(
-                          avatar: SvgPicture.string(
-                            kWechatSvg,
-                            width: 18,
-                            height: 18,
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _refreshError ??
+                                  (_updatedAt == null
+                                      ? '余额尚未更新'
+                                      : '更新于 ${_updatedAt!.month}/${_updatedAt!.day} ${_updatedAt!.hour.toString().padLeft(2, '0')}:${_updatedAt!.minute.toString().padLeft(2, '0')}'),
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: colors.onSurfaceVariant),
+                            ),
                           ),
-                          label: const Text('微信支付'),
-                          selected: _paymentMethod == PaymentMethod.wechat,
-                          onSelected: (_) => setState(
-                            () => _paymentMethod = PaymentMethod.wechat,
-                          ),
+                          if (_isRefreshing)
+                            const SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                      Divider(
+                        color: colors.outlineVariant.withValues(alpha: .75),
+                      ),
+                      const SizedBox(height: 18),
+                      _SectionHeading(title: '充值金额', trailing: '单次 1–1000 元'),
+                      const SizedBox(height: 12),
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 3,
+                              crossAxisSpacing: 9,
+                              mainAxisSpacing: 9,
+                              childAspectRatio: 2.05,
+                            ),
+                        itemCount: _presetAmounts.length,
+                        itemBuilder: (context, index) {
+                          final value = _presetAmounts[index];
+                          return _AmountOption(
+                            amount: value,
+                            selected: _selectedAmount == value,
+                            onTap: () => _handlePresetAmountSelect(value),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _amountController,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        decoration: _rechargeInputDecoration(
+                          context,
+                          label: '自定义金额',
+                          hint: '输入整数金额',
                         ),
-                        ChoiceChip(
-                          avatar: SvgPicture.string(
-                            kAlipaySvg,
-                            width: 18,
-                            height: 18,
-                          ),
-                          label: const Text('支付宝'),
-                          selected: _paymentMethod == PaymentMethod.alipay,
-                          onSelected: (_) => setState(
-                            () => _paymentMethod = PaymentMethod.alipay,
-                          ),
+                        onChanged: (_) =>
+                            setState(() => _selectedAmount = null),
+                      ),
+                      const SizedBox(height: 24),
+                      Divider(
+                        color: colors.outlineVariant.withValues(alpha: .75),
+                      ),
+                      const SizedBox(height: 18),
+                      _SectionHeading(title: '支付方式'),
+                      const SizedBox(height: 8),
+                      _PaymentMethodCard(
+                        selected: _paymentMethod == PaymentMethod.wechat,
+                        icon: SvgPicture.string(
+                          kWechatSvg,
+                          width: 21,
+                          height: 21,
                         ),
-                      ],
-                    ),
-                  ],
+                        title: '微信支付',
+                        subtitle: '使用微信完成付款',
+                        onTap: () => setState(
+                          () => _paymentMethod = PaymentMethod.wechat,
+                        ),
+                      ),
+                      _PaymentMethodCard(
+                        selected: _paymentMethod == PaymentMethod.alipay,
+                        icon: SvgPicture.string(
+                          kAlipaySvg,
+                          width: 21,
+                          height: 21,
+                        ),
+                        title: '支付宝',
+                        subtitle: '使用支付宝完成付款',
+                        onTap: () => setState(
+                          () => _paymentMethod = PaymentMethod.alipay,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ),
-      bottomNavigationBar: _info == null || _error != null
-          ? null
-          : SafeArea(
-              top: false,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  border: Border(top: BorderSide(color: colors.outlineVariant)),
-                ),
-                child: SizedBox(
-                  height: 50,
-                  child: FilledButton(
-                    onPressed: canRecharge
-                        ? () => _handleRecharge(_paymentMethod)
-                        : null,
-                    child: Text(
-                      canRecharge ? '确认充值  ¥${amount.toString()}' : '选择充值金额',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+          bottomNavigationBar: _info == null || _error != null
+              ? null
+              : SafeArea(
+                  top: false,
+                  child: Container(
+                    color: colors.surface.withValues(alpha: .72),
+                    padding: const EdgeInsets.fromLTRB(24, 10, 24, 12),
+                    child: FilledButton(
+                      onPressed: canRecharge
+                          ? () => _handleRecharge(_paymentMethod)
+                          : null,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(50),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      child: Text(
+                        canRecharge ? '确认充值  ¥${amount.toString()}' : '选择充值金额',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
+        ),
+      ],
+    );
+  }
+
+  InputDecoration _rechargeInputDecoration(
+    BuildContext context, {
+    required String label,
+    required String hint,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      prefixText: '¥ ',
+      suffixText: '元',
+      filled: true,
+      fillColor: colors.surfaceContainerLow,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: colors.outlineVariant),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: colors.outlineVariant),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: colors.primary, width: 2),
+      ),
     );
   }
 }
@@ -406,7 +398,6 @@ class _AmountOption extends StatelessWidget {
     required this.selected,
     required this.onTap,
   });
-
   final double amount;
   final bool selected;
   final VoidCallback onTap;
@@ -415,25 +406,116 @@ class _AmountOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Material(
-      color: selected ? colors.primaryContainer : colors.surface,
+      color: selected
+          ? colors.primary.withValues(alpha: .12)
+          : colors.surface.withValues(alpha: .34),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(5),
         side: BorderSide(
-          color: selected ? colors.primary : colors.outlineVariant,
-          width: selected ? 1.5 : 1,
+          color: selected
+              ? colors.primary
+              : colors.outlineVariant.withValues(alpha: .8),
+          width: selected ? 1.4 : .8,
         ),
       ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(5),
         child: Center(
           child: Text(
             '¥ ${amount.toStringAsFixed(0)}',
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
-              color: selected ? colors.onPrimaryContainer : colors.onSurface,
-              fontWeight: FontWeight.w700,
+              color: selected ? colors.primary : colors.onSurface,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionHeading extends StatelessWidget {
+  const _SectionHeading({required this.title, this.trailing});
+  final String title;
+  final String? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Text(
+          title,
+          style: Theme.of(
+            context,
+          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+        ),
+        const Spacer(),
+        if (trailing != null)
+          Text(
+            trailing!,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+          ),
+      ],
+    );
+  }
+}
+
+class _PaymentMethodCard extends StatelessWidget {
+  const _PaymentMethodCard({
+    required this.selected,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+  final bool selected;
+  final Widget icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          children: [
+            icon,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              selected
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_unchecked,
+              size: 20,
+              color: selected ? colors.primary : colors.outline,
+            ),
+          ],
         ),
       ),
     );
