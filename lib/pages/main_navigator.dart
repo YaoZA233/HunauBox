@@ -19,7 +19,7 @@ import 'home_page.dart';
 import 'homework_page.dart';
 import 'notice_page.dart';
 
-class MainNavigator extends ConsumerWidget {
+class MainNavigator extends ConsumerStatefulWidget {
   const MainNavigator({super.key});
 
   static const _destinations = [
@@ -29,11 +29,21 @@ class MainNavigator extends ConsumerWidget {
     (Icons.auto_awesome_outlined, Icons.auto_awesome_rounded, 'Agent'),
   ];
 
-  Future<void> _openDestination(
-    BuildContext context,
-    WidgetRef ref,
-    int index,
-  ) async {
+  @override
+  ConsumerState<MainNavigator> createState() => _MainNavigatorState();
+}
+
+class _MainNavigatorState extends ConsumerState<MainNavigator> {
+  final PageController _pageController = PageController();
+  int _currentPage = 0;
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openDestination(BuildContext context, int index) async {
     if (index == 3 && !ref.read(agentSettingsProvider).config.enabled) return;
     if (index != 3) {
       final result = await AuthGuard.ensureLoggedIn(context);
@@ -61,108 +71,81 @@ class MainNavigator extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final hasBackground = ref.watch(appBackgroundProvider).hasImage;
     final agentEnabled = ref.watch(agentSettingsProvider).config.enabled;
 
     return Scaffold(
-      // Let the shared wallpaper remain visible through both home surfaces.
+      // The two destinations move together: the overview occupies the full
+      // viewport rather than remaining inside the home page's right panel.
       backgroundColor: hasBackground
           ? Colors.transparent
           : colors.surfaceContainerHighest,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          Row(
+          PageView(
+            controller: _pageController,
+            onPageChanged: (page) => setState(() => _currentPage = page),
             children: [
-              SizedBox(
-                width: 78,
-                child: CampusNavigationRail(
-                  agentEnabled: agentEnabled,
-                  backgroundMaterial: hasBackground,
-                  onChanged: (index) => _openDestination(context, ref, index),
-                ),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(0, 10, 8, 10),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(34),
-                    child: ColoredBox(
-                      color: hasBackground
-                          ? Colors.transparent
-                          : colors.surface,
-                      child: const _SwipeableHomePanel(),
+              Row(
+                children: [
+                  SizedBox(
+                    width: 78,
+                    child: CampusNavigationRail(
+                      agentEnabled: agentEnabled,
+                      backgroundMaterial: hasBackground,
+                      onChanged: (index) => _openDestination(context, index),
                     ),
                   ),
-                ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(0, 10, 8, 10),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(34),
+                        child: ColoredBox(
+                          color: hasBackground
+                              ? Colors.transparent
+                              : colors.surface,
+                          child: HomePage(isActive: _currentPage == 0),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
+              BalanceOverviewPage(isActive: _currentPage == 1),
             ],
+          ),
+          Positioned(
+            bottom: MediaQuery.paddingOf(context).bottom + 14,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(2, (index) {
+                  final active = index == _currentPage;
+                  return AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeOutCubic,
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    width: active ? 18 : 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: active
+                          ? colors.primary
+                          : colors.onSurfaceVariant.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  );
+                }),
+              ),
+            ),
           ),
         ],
       ),
-    );
-  }
-}
-
-/// 可左右滑动的主页面板：第一页为首页，第二页为余额概览。
-class _SwipeableHomePanel extends StatefulWidget {
-  const _SwipeableHomePanel();
-
-  @override
-  State<_SwipeableHomePanel> createState() => _SwipeablePanelState();
-}
-
-class _SwipeablePanelState extends State<_SwipeableHomePanel> {
-  final PageController _controller = PageController();
-  int _currentPage = 0;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Stack(
-      children: [
-        PageView(
-          controller: _controller,
-          onPageChanged: (page) => setState(() => _currentPage = page),
-          children: [
-            HomePage(isActive: _currentPage == 0),
-            BalanceOverviewPage(isActive: _currentPage == 1),
-          ],
-        ),
-        // 底部页面指示点
-        Positioned(
-          bottom: MediaQuery.paddingOf(context).bottom + 14,
-          left: 0,
-          right: 0,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(2, (index) {
-              final active = index == _currentPage;
-              return AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                curve: Curves.easeOutCubic,
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: active ? 18 : 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: active
-                      ? colors.primary
-                      : colors.onSurfaceVariant.withValues(alpha: 0.35),
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              );
-            }),
-          ),
-        ),
-      ],
     );
   }
 }
