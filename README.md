@@ -1,8 +1,21 @@
-# HuanuBox
+<p align="center">
+  <img src="assets/icon.png" width="128" alt="HuanuBox 应用图标">
+</p>
 
-**HuanuBox** 是面向湖南农业大学校园生活的 Flutter 应用，把课表、校园卡、宿舍电费、通知、作业和常用校园服务整合到一个入口。登录后可按需查看个人校园数据；部分服务会跳转至学校或第三方网页。
+<h1 align="center">HuanuBox</h1>
 
-> 当前版本：**1.0.12+14** · Android 包名：`com.example.smart_hunan_agri`
+<p align="center">
+  <img src="https://img.shields.io/badge/Flutter-Framework-02569B?logo=flutter&logoColor=white" alt="Flutter">
+  <img src="https://img.shields.io/badge/Dart-Language-0175C2?logo=dart&logoColor=white" alt="Dart">
+  <img src="https://img.shields.io/badge/Material_3-UI-6750A4" alt="Material 3">
+  <img src="https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white" alt="Android">
+</p>
+
+<p align="center">
+  面向湖南农业大学校园生活的移动应用，整合课表、校园卡、宿舍电费、通知、作业与常用校园服务。
+</p>
+
+<p align="center"><strong>当前版本：1.0.12+14</strong> · Android 包名：<code>com.example.smart_hunan_agri</code></p>
 
 ## 应用预览
 
@@ -62,7 +75,7 @@
 ## 技术栈
 
 - **客户端**：Flutter / Dart、Material 3、Riverpod
-- **校园业务核心**：`chilleast_core`，封装校园会话及课表、成绩、通知、作业、宿舍、电费、问卷等网关
+- **校园业务**：统一管理校园登录会话，并提供课表、成绩、通知、作业、宿舍、电费和问卷等功能
 - **网络与网页**：Dio、Cookie 管理、Flutter WebView
 - **本地能力**：安全存储、Shared Preferences、文件与图片选择、通知、定位、二维码扫描、分享
 
