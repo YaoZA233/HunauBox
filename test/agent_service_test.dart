@@ -74,6 +74,36 @@ AgentToolContext contextFor({CancelToken? token, AgentConfirmation? confirm}) =>
     );
 
 void main() {
+  test('Agent 工具注册表接受结构化问卷答案但拒绝非答案对象', () async {
+    final registry = AgentToolRegistry([
+      AgentTool(
+        name: 'submit_questionnaire',
+        label: '代填问卷',
+        description: 'test',
+        properties: {
+          'answers': {'type': 'object', 'maxProperties': 60},
+        },
+        requiredFields: ['answers'],
+        run: (args, _) async => args,
+      ),
+    ]);
+    final context = contextFor();
+    final accepted = await registry.execute('submit_questionnaire', {
+      'answers': {
+        '去向': '留校',
+        '同行人': ['同学', '老师'],
+      },
+    }, context);
+    expect(accepted, isA<Map>());
+    expect((accepted as Map)['answers']['同行人'], ['同学', '老师']);
+    final rejected = await registry.execute('submit_questionnaire', {
+      'answers': {
+        '去向': {'arbitrary': 'nested object'},
+      },
+    }, context);
+    expect((rejected as Map)['error'], contains('参数 answers 无效'));
+  });
+
   group('Agent 配置与安全存储', () {
     test('默认关闭，不含默认 URL、模型或 Key', () {
       const value = AgentConfig();
