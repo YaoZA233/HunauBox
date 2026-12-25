@@ -50,6 +50,12 @@ class AgentTool {
     },
   };
 
+  bool _isAnswerValue(Object? value) =>
+      value is String ||
+      value is num ||
+      value is bool ||
+      (value is List && value.length <= 50 && value.every(_isAnswerValue));
+
   void validate(Map<String, dynamic> args) {
     if (requiredFields.any((f) => !args.containsKey(f)) ||
         args.keys.any((f) => !properties.containsKey(f))) {
@@ -62,6 +68,16 @@ class AgentTool {
         'string' => value is String && value.length <= 4000,
         'integer' => value is int,
         'boolean' => value is bool,
+        'object' =>
+          value is Map &&
+              value.length <= ((schema['maxProperties'] as int?) ?? 100) &&
+              value.entries.every(
+                (entry) => entry.key is String && _isAnswerValue(entry.value),
+              ),
+        'array' =>
+          value is List &&
+              value.length <= ((schema['maxItems'] as int?) ?? 100) &&
+              value.every(_isAnswerValue),
         _ => false,
       };
       if (!valid ||

@@ -928,24 +928,38 @@ AgentToolRegistry buildCampusAgentTools(
   add(
     'query_questionnaire_detail',
     '查询问卷题目',
-    '根据问卷 ID 查询题目，不提供自动提交；填写请打开学工问卷页面。',
+    '根据问卷 ID 或标题查询题目、必填状态和选项。用户要求填写时先查询题目；不得猜测个人信息或答案。',
     (a, ctx) async {
       final service = ref.read(campusApiProvider).questionnaire;
       final list = await service.fetchList();
-      final match = list.where((q) => q.dm == a['id']).toList();
+      final input = (a['id'] as String).trim();
+      final match = list
+          .where(
+            (q) =>
+                q.dm == input ||
+                q.taskTimeM == input ||
+                q.title.contains(input),
+          )
+          .toList();
       if (match.isEmpty) throw const AgentException('未找到问卷，请刷新列表');
       final detail = await service.fetchDetail(match.first);
       return {
+        'id': match.first.dm,
         'title': detail.title,
         'canSubmit': detail.canSubmit,
+        'isSubmitted': match.first.isSubmitted,
         'questions': detail.questions
             .take(60)
             .map(
               (q) => {
+                'id': q.dm,
                 'title': q.title,
+                'description': q.desc,
                 'type': q.typeLabel,
                 'required': q.required,
-                'options': q.options.map((o) => o.name).toList(),
+                'options': q.options
+                    .map((o) => {'id': o.dm, 'name': o.name})
+                    .toList(),
               },
             )
             .toList(),
@@ -953,6 +967,90 @@ AgentToolRegistry buildCampusAgentTools(
     },
     properties: {'id': str},
     required: ['id'],
+  );
+
+  add(
+    'submit_questionnaire',
+    '代填学工问卷',
+    '按用户明确提供或可核实的答案填写学工问卷，并在提交前展示逐题预览、要求用户确认。题目答案对象的 key 使用题目标题或题目 ID；单选传选项名，多选传选项名数组，填空/日期传文本。缺少必填答案时必须向用户询问，不得编造。',
+    (a, ctx) async {
+      final input = (a['questionnaire'] as String).trim();
+      final rawAnswers = a['answers'];
+      if (input.isEmpty || rawAnswers is! Map) {
+        throw const AgentException('请提供问卷标题或 ID，以及题目答案对象');
+      }
+      final service = ref.read(campusApiProvider).questionnaire;
+      final list = await service.fetchList();
+      final matches = list
+          .where(
+            (q) =>
+                q.dm == input ||
+                q.taskTimeM == input ||
+                q.title == input ||
+                q.title.contains(input) ||
+                input.contains(q.title),
+          )
+          .toList();
+      if (matches.isEmpty) throw const AgentException('未找到该问卷，请先查询问卷列表');
+      final item = matches.first;
+      final detail = await service.fetchDetail(item);
+      if (!detail.canSubmit) {
+        throw AgentException('问卷《${detail.title}》当前不可提交（可能已截止）');
+      }
+
+      final payload = <String, dynamic>{};
+      final preview = <String>[];
+      for (final question in detail.questions) {
+        final hit = _agentQuestionnaireAnswer(
+          question.dm,
+          question.title,
+          rawAnswers,
+        );
+        if (question.isChoice) {
+          final mapped = _agentMapQuestionnaireChoice(question, hit);
+          if (mapped == null && question.required) {
+            final options = question.options.map((o) => o.name).join('、');
+            throw AgentException(
+              '必填题“${question.title}”缺少有效答案${options.isEmpty ? '' : '，可选项：$options'}。请先询问用户。',
+            );
+          }
+          payload[question.dm] =
+              mapped ?? (question.isMultiChoice ? <String>[] : '');
+          preview.add(
+            '${question.title}：${_agentQuestionnairePreview(question, mapped)}',
+          );
+        } else {
+          final answer = hit?.toString().trim() ?? '';
+          if (answer.isEmpty && question.required) {
+            throw AgentException('必填题“${question.title}”缺少答案，请先询问用户。');
+          }
+          payload[question.dm] = answer;
+          preview.add('${question.title}：${answer.isEmpty ? '（未填写）' : answer}');
+        }
+      }
+      final details = [
+        '问卷：${detail.title}',
+        if (item.isSubmitted) '注意：该问卷已提交过，继续将覆盖原答案。',
+        ...preview,
+        '',
+        '确认后将向学校学工系统提交以上答案。',
+      ].join('\n');
+      if (!await ctx.askConfirmation('确认提交问卷', details)) {
+        return {'cancelled': true, 'submitted': false, 'message': '用户取消，问卷未提交'};
+      }
+      await service.submit(detail: detail, answers: payload);
+      return {
+        'success': true,
+        'submitted': true,
+        'title': detail.title,
+        'message': '问卷已提交成功',
+      };
+    },
+    properties: {
+      'questionnaire': str,
+      'answers': {'type': 'object', 'maxProperties': 60},
+    },
+    required: ['questionnaire', 'answers'],
   );
 
   add(
@@ -1119,7 +1217,7 @@ AgentToolRegistry buildCampusAgentTools(
   add(
     'open_campus_service',
     '打开校园服务',
-    '需要用户手动充值、填写问卷或操作原页面时使用。仅打开指定校园页面，不执行支付或提交。',
+    '用户需要手动完成充值或查看原服务页面时使用。问卷填写请使用 submit_questionnaire；本工具不会执行支付或其他提交。',
     (a, ctx) async {
       final page = a['service'] as String;
       if (!await ctx.askConfirmation(
@@ -1137,4 +1235,69 @@ AgentToolRegistry buildCampusAgentTools(
     required: ['service'],
   );
   return AgentToolRegistry(tools);
+}
+
+Object? _agentQuestionnaireAnswer(String id, String title, Map answers) {
+  if (answers.containsKey(id)) return answers[id];
+  if (answers.containsKey(title)) return answers[title];
+  for (final entry in answers.entries) {
+    final key = entry.key.toString().trim();
+    if (key.isNotEmpty && (title.contains(key) || key.contains(title))) {
+      return entry.value;
+    }
+  }
+  return null;
+}
+
+Object? _agentMapQuestionnaireChoice(dynamic question, Object? raw) {
+  String? matchOne(String value) {
+    final key = value.trim();
+    if (key.isEmpty) return null;
+    for (final option in question.options) {
+      if (option.dm == key || option.name == key) return option.dm as String;
+    }
+    for (final option in question.options) {
+      if (option.name.contains(key) || key.contains(option.name)) {
+        return option.dm as String;
+      }
+    }
+    return null;
+  }
+
+  if (raw is List) {
+    final values = raw
+        .map((value) => matchOne(value.toString()))
+        .whereType<String>()
+        .toList();
+    if (values.isEmpty) return null;
+    return question.isMultiChoice ? values : values.first;
+  }
+  if (raw is! String) return null;
+  if (question.isMultiChoice && RegExp(r'[,，、;；]').hasMatch(raw)) {
+    final values = raw
+        .split(RegExp(r'[,，、;；]'))
+        .map(matchOne)
+        .whereType<String>()
+        .toList();
+    return values.isEmpty ? null : values;
+  }
+  return matchOne(raw);
+}
+
+String _agentQuestionnairePreview(dynamic question, Object? value) {
+  String optionName(String id) {
+    for (final option in question.options) {
+      if (option.dm == id) return option.name as String;
+    }
+    return id;
+  }
+
+  if (value is List) {
+    return value.map((id) => optionName(id.toString())).join('、');
+  }
+  if (value is String && value.isNotEmpty && question.isChoice) {
+    return optionName(value);
+  }
+  if (value == null || value == '') return '（未填写）';
+  return value.toString();
 }

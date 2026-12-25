@@ -464,7 +464,11 @@ void main() {
     );
     // The registry also exposes read-only service queries and guarded timetable
     // adjustment tools.
-    expect(tools.schemas, hasLength(22));
+    expect(tools.schemas, hasLength(23));
+    expect(
+      tools.schemas.map((schema) => schema['function']['name']),
+      contains('submit_questionnaire'),
+    );
     final blocked = await tools.execute(
       'query_electricity',
       {},
