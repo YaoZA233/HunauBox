@@ -15,7 +15,7 @@
   面向湖南农业大学校园生活的移动应用，整合课表、校园卡、宿舍电费、通知、作业与常用校园服务。
 </p>
 
-<p align="center"><strong>当前版本：1.0.12+14</strong> · Android 包名：<code>com.example.smart_hunan_agri</code></p>
+<p align="center"><strong>当前版本：1.1.0+15</strong> · Android 包名：<code>com.example.smart_hunan_agri</code></p>
 
 ## 应用预览
 
