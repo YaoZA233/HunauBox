@@ -115,7 +115,7 @@ class UnifiedCapsuleService {
           );
     final homework =
         await HomeworkStorage().readHomeworkList() ?? const <HomeworkModel>[];
-    await configure(
+    await patch(
       enabledTypes: enabled,
       courses: occurrences
           .map(

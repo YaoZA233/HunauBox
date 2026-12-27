@@ -132,7 +132,7 @@ class NoticeNotifier extends StateNotifier<NoticeState> {
                 content: m.content,
                 time:
                     DateTime.tryParse(m.sendTime)?.millisecondsSinceEpoch ??
-                    DateTime.now().millisecondsSinceEpoch,
+                    0,
                 read: m.isRead,
               ),
             )

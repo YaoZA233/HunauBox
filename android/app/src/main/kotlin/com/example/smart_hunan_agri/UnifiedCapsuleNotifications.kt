@@ -233,7 +233,7 @@ object UnifiedCapsuleNotifications {
         if (enabledTypes.contains(NotificationType.EXAM)) {
             handleExamNotifications(context, now)
         } else {
-            cancelRange(context, ID_EXAM_START, 2)
+            cancelRange(context, ID_EXAM_START, 10)
         }
 
         if (enabledTypes.contains(NotificationType.ACTIVITY)) {
@@ -383,8 +383,8 @@ object UnifiedCapsuleNotifications {
         val dismissed = dismissedIds(context, NotificationType.HOMEWORK)
         val urgent = homeworkList.filter { hw ->
             val deadline = hw.getLong("deadline")
-            deadline > now && deadline - now < 48 * 3600_000 && itemId(hw) !in dismissed
-        }.sortedBy { it.getLong("deadline") }
+            deadline > now && deadline - now < 48 * 3600_000 && !isDismissed(hw, dismissed)
+        }.distinctBy { itemId(it) }.sortedBy { it.getLong("deadline") }
 
         urgent.take(3).forEachIndexed { index, hw ->
             publishHomeworkNotification(context, hw, now, ID_HOMEWORK_START + index)
@@ -461,9 +461,9 @@ object UnifiedCapsuleNotifications {
     private fun handleMessageNotifications(context: Context, now: Long) {
         val messages = decodeList(prefs(context).getString("messages", null))
         val unreadMessages = messages.filter { msg -> !msg.optBoolean("read", false) }
-        pruneDismissed(context, NotificationType.MESSAGE, unreadMessages.map { itemId(it) }.toSet())
+        pruneDismissed(context, NotificationType.MESSAGE, messages.map { itemId(it) }.toSet())
         val dismissed = dismissedIds(context, NotificationType.MESSAGE)
-        val unread = unreadMessages.filter { msg -> itemId(msg) !in dismissed }.take(3)
+        val unread = unreadMessages.filter { msg -> !isDismissed(msg, dismissed) }.distinctBy { itemId(it) }.take(3)
 
         unread.forEachIndexed { index, msg ->
             publishMessageNotification(context, msg, now, ID_MESSAGE_START + index)
@@ -533,7 +533,7 @@ object UnifiedCapsuleNotifications {
         }
         pruneDismissed(context, NotificationType.EXAM, upcomingExams.map { itemId(it) }.toSet())
         val dismissed = dismissedIds(context, NotificationType.EXAM)
-        val upcoming = upcomingExams.filter { itemId(it) !in dismissed }.sortedBy { it.getLong("time") }
+        val upcoming = upcomingExams.filter { !isDismissed(it, dismissed) }.sortedBy { it.getLong("time") }
 
         upcoming.take(2).forEachIndexed { index, exam ->
             publishExamNotification(context, exam, now, ID_EXAM_START + index)
@@ -607,7 +607,7 @@ object UnifiedCapsuleNotifications {
         }
         pruneDismissed(context, NotificationType.ACTIVITY, upcomingActivities.map { itemId(it) }.toSet())
         val dismissed = dismissedIds(context, NotificationType.ACTIVITY)
-        val upcoming = upcomingActivities.filter { itemId(it) !in dismissed }.sortedBy { it.getLong("time") }
+        val upcoming = upcomingActivities.filter { !isDismissed(it, dismissed) }.distinctBy { itemId(it) }.sortedBy { it.getLong("time") }
 
         upcoming.take(2).forEachIndexed { index, activity ->
             publishActivityNotification(context, activity, now, ID_ACTIVITY_START + index)
@@ -850,9 +850,22 @@ object UnifiedCapsuleNotifications {
         return candidates.filter { it > now }.minOrNull()
     }
 
-    private fun itemId(item: JSONObject): String = item.optString("id").ifBlank {
+    private fun itemId(item: JSONObject): String {
+        // Include business fields, not computed countdowns, so a genuine update
+        // can be shown again while repeated refreshes remain dismissed.
+        val keys = item.keys().asSequence().toList().sorted()
+        return keys.joinToString("|") { key ->
+            val value = item.opt(key).toString()
+            "${key.length}:$key${value.length}:$value"
+        }
+    }
+
+    private fun legacyItemId(item: JSONObject): String = item.optString("id").ifBlank {
         "${item.optLong("time", item.optLong("deadline", 0))}:${item.optString("title")}"
     }
+
+    private fun isDismissed(item: JSONObject, dismissed: Set<String>): Boolean =
+        itemId(item) in dismissed || legacyItemId(item) in dismissed
 
     private fun dismissedKey(type: String) = "dismissed_$type"
 
@@ -860,11 +873,20 @@ object UnifiedCapsuleNotifications {
         prefs(context).getStringSet(dismissedKey(type), emptySet())?.toSet() ?: emptySet()
 
     private fun pruneDismissed(context: Context, type: String, activeIds: Set<String>) {
+        val preferences = prefs(context)
         val old = dismissedIds(context, type)
-        val retained = old.intersect(activeIds)
-        if (old != retained) {
-            prefs(context).edit().putStringSet(dismissedKey(type), retained).apply()
+        val timesKey = "${dismissedKey(type)}_times"
+        val times = try { JSONObject(preferences.getString(timesKey, "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        val now = System.currentTimeMillis()
+        val retention = 180L * 24 * 60 * 60 * 1000
+        val retained = old.filterTo(mutableSetOf()) { id ->
+            if (!times.has(id)) times.put(id, now) // migrate older records conservatively
+            id in activeIds || now - times.optLong(id, now) < retention
         }
+        val compacted = JSONObject()
+        retained.forEach { compacted.put(it, times.optLong(it, now)) }
+        preferences.edit().putStringSet(dismissedKey(type), retained)
+            .putString(timesKey, compacted.toString()).apply()
     }
 
     private fun dismissIntent(

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,8 +16,14 @@ import 'timetable_storage.dart';
 import 'live_course_service.dart';
 
 class CourseNotificationService with WidgetsBindingObserver {
-  CourseNotificationService._();
-  static final instance = CourseNotificationService._();
+  CourseNotificationService._(this._notifications);
+  @visibleForTesting
+  CourseNotificationService.forTesting(
+    FlutterLocalNotificationsPlugin notifications,
+  ) : this._(notifications);
+  static final instance = CourseNotificationService._(
+    FlutterLocalNotificationsPlugin(),
+  );
   static const _channelId = 'course_reminders';
   static const _messageChannelId = 'message_updates';
   static const _homeworkChannelId = 'homework_updates';
@@ -26,8 +34,7 @@ class CourseNotificationService with WidgetsBindingObserver {
   static const _seenHomeworkKey = 'notification_seen_homework_ids';
   static const _shownMessagesKey = 'notification_shown_message_ids';
   static const _shownHomeworkKey = 'notification_shown_homework_ids';
-  final FlutterLocalNotificationsPlugin _notifications =
-      FlutterLocalNotificationsPlugin();
+  final FlutterLocalNotificationsPlugin _notifications;
   final Map<int, Timer> _foregroundTimers = <int, Timer>{};
   final Logger _logger = Logger();
   bool _initialized = false;
@@ -345,36 +352,8 @@ class CourseNotificationService with WidgetsBindingObserver {
       'Scheduling notification $id: "$title" at $scheduledAt (in ${delay.inMinutes}m)',
     );
 
-    // 使用混合策略：
-    // 1. 近期通知（6小时内）：使用Timer（前台时）+ 系统调度器（后台保障）
-    // 2. 远期通知（6小时外）：仅使用系统调度器
-    final useForegroundTimer = delay <= const Duration(hours: 6);
+    // 仅使用系统调度器，避免 Timer 与系统闹钟各展示一次。
 
-    if (_isForeground && useForegroundTimer) {
-      // 前台且是近期通知：创建Timer以确保及时触发
-      _foregroundTimers[id] = Timer(delay, () async {
-        _foregroundTimers.remove(id);
-        _logger.i('Foreground timer triggered for notification $id');
-        // 移除前台检查，无论前后台都显示通知
-        try {
-          await _notifications.show(
-            id: id,
-            title: title,
-            body: body,
-            notificationDetails: notificationDetails,
-          );
-          _logger.i('Notification $id shown successfully');
-        } catch (e, stack) {
-          _logger.e(
-            'Failed to show notification $id',
-            error: e,
-            stackTrace: stack,
-          );
-        }
-      });
-    }
-
-    // 始终使用系统调度器作为后备（或主要方式）
     final date = tz.TZDateTime.from(scheduledAt, tz.local);
     try {
       // 首先尝试使用精确闹钟模式（Android 12+）
@@ -420,6 +399,17 @@ class CourseNotificationService with WidgetsBindingObserver {
   Future<void> notifyNewMessages(List<MessageModel> messages) async =>
       _notifyNewItems(
         ids: messages.map(_messageId).toList(),
+        fingerprints: messages
+            .map(
+              (m) => _fingerprint([
+                m.title,
+                m.content,
+                m.createrName,
+                m.sendTime,
+                m.isRead.toString(),
+              ]),
+            )
+            .toList(),
         titleFor: (_) => '新校园通知',
         bodyFor: (i) => messages[i].title,
         preference: (s) => s.messageEnabled,
@@ -432,6 +422,16 @@ class CourseNotificationService with WidgetsBindingObserver {
   Future<void> notifyNewHomework(List<HomeworkModel> homework) async =>
       _notifyNewItems(
         ids: homework.map((item) => item.id).toList(),
+        fingerprints: homework
+            .map(
+              (h) => _fingerprint([
+                h.title,
+                h.courseName,
+                h.endTime?.toUtc().toIso8601String() ?? '',
+                h.status.name,
+              ]),
+            )
+            .toList(),
         titleFor: (_) => '新作业提醒',
         bodyFor: (i) {
           final item = homework[i];
@@ -448,6 +448,7 @@ class CourseNotificationService with WidgetsBindingObserver {
 
   Future<void> _notifyNewItems({
     required List<String> ids,
+    required List<String> fingerprints,
     required String Function(int) titleFor,
     required String Function(int) bodyFor,
     required bool Function(CourseNotificationSettings) preference,
@@ -455,58 +456,85 @@ class CourseNotificationService with WidgetsBindingObserver {
     required String shownKey,
     required String channelId,
     required String channelName,
-  }) async {
+  }) => _enqueueSchedule(() async {
     await initialize();
     final store = CourseNotificationSettingsStore.instance;
     await store.load();
     final prefs = await SharedPreferences.getInstance();
     final previous = prefs.getStringList(seenKey);
-    final clean = ids.where((id) => id.isNotEmpty).toSet().toList();
-    if (previous == null) {
-      await prefs.setStringList(seenKey, clean);
+    final versionsKey = '${seenKey}_versions';
+    final encoded = prefs.getString(versionsKey);
+    final versions = encoded == null
+        ? <String, dynamic>{}
+        : Map<String, dynamic>.from(jsonDecode(encoded) as Map);
+    final legacy = previous?.toSet() ?? <String>{};
+    final indexes = <int>[];
+    final processed = <String>{};
+    for (var i = 0; i < ids.length; i++) {
+      final id = ids[i];
+      if (id.isEmpty || !processed.add(id)) continue;
+      final prior = versions[id];
+      if (previous != null &&
+          (prior != null ? prior != fingerprints[i] : !legacy.contains(id))) {
+        indexes.add(i);
+      }
+    }
+    // The first refresh and disabled categories establish a baseline without
+    // notifying. Eligible updates are committed only after show succeeds.
+    if (previous == null || !preference(store.settings.value)) {
+      for (var i = 0; i < ids.length; i++) {
+        if (ids[i].isEmpty) continue;
+        versions[ids[i]] = fingerprints[i];
+        legacy.add(ids[i]);
+      }
+      await prefs.setString(versionsKey, jsonEncode(versions));
+      await prefs.setStringList(seenKey, legacy.toList());
       return;
     }
-    final indexes = <int>[];
-    for (var i = 0; i < ids.length; i++) {
-      if (ids[i].isNotEmpty && !previous.contains(ids[i])) indexes.add(i);
-    }
-    final seen = <String>{...previous, ...clean}.toList();
-    await prefs.setStringList(seenKey, seen);
-    if (!preference(store.settings.value)) return;
-    for (final (position, index) in indexes.take(3).indexed) {
-      final id = (DateTime.now().millisecondsSinceEpoch + position).remainder(
-        1 << 31,
-      );
-      await _notifications.show(
-        id: id,
-        title: titleFor(index),
-        body: bodyFor(index),
-        notificationDetails: NotificationDetails(
-          android: AndroidNotificationDetails(
-            channelId,
-            channelName,
-            channelDescription: channelName,
-            importance: Importance.defaultImportance,
-            priority: Priority.defaultPriority,
+    for (final index in indexes.take(3)) {
+      final lastId = prefs.getInt('notification_next_update_id') ?? 1000000;
+      final id = lastId >= 0x7ffffffe ? 1000000 : lastId + 1;
+      await prefs.setInt('notification_next_update_id', id);
+      try {
+        await _notifications.show(
+          id: id,
+          title: titleFor(index),
+          body: bodyFor(index),
+          notificationDetails: NotificationDetails(
+            android: AndroidNotificationDetails(
+              channelId,
+              channelName,
+              channelDescription: channelName,
+              importance: Importance.defaultImportance,
+              priority: Priority.defaultPriority,
+            ),
+            iOS: const DarwinNotificationDetails(
+              presentAlert: true,
+              presentBadge: true,
+              presentSound: true,
+            ),
           ),
-          iOS: const DarwinNotificationDetails(
-            presentAlert: true,
-            presentBadge: true,
-            presentSound: true,
-          ),
-        ),
-      );
+        );
+      } catch (error, stackTrace) {
+        _logger.e('Failed to show notification for ${ids[index]}', error: error, stackTrace: stackTrace);
+        continue;
+      }
       final shown = prefs.getStringList(shownKey) ?? const <String>[];
       final updated = <String>{...shown, '$id'}.toList();
       await prefs.setStringList(shownKey, updated);
+      final itemId = ids[index];
+      versions[itemId] = fingerprints[index];
+      legacy.add(itemId);
+      await prefs.setString(versionsKey, jsonEncode(versions));
+      await prefs.setStringList(seenKey, legacy.toList());
     }
-  }
+  });
 
   Future<void> cancelNewMessageNotifications() =>
-      _cancelTrackedNotifications(_shownMessagesKey);
+      _enqueueSchedule(() => _cancelTrackedNotifications(_shownMessagesKey));
 
   Future<void> cancelNewHomeworkNotifications() =>
-      _cancelTrackedNotifications(_shownHomeworkKey);
+      _enqueueSchedule(() => _cancelTrackedNotifications(_shownHomeworkKey));
 
   Future<void> _cancelTrackedNotifications(String key) async {
     await initialize();
@@ -518,6 +546,18 @@ class CourseNotificationService with WidgetsBindingObserver {
     }
     await prefs.remove(key);
   }
+
+  String _fingerprint(List<String> fields) => sha256
+      .convert(
+        utf8.encode(
+          jsonEncode(
+            fields
+                .map((value) => value.trim().replaceAll(RegExp(r'\s+'), ' '))
+                .toList(),
+          ),
+        ),
+      )
+      .toString();
 
   String _messageId(MessageModel message) => message.uuid.isNotEmpty
       ? message.uuid

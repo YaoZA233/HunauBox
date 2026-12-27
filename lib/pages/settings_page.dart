@@ -397,8 +397,8 @@ class _SettingsPageState extends State<SettingsPage> {
                           leading: const Icon(
                             Icons.notifications_active_rounded,
                           ),
-                          title: const Text('通知与课程实况'),
-                          subtitle: const Text('课程、作业、校园通知与荣耀胶囊统一设置'),
+                          title: const Text('通知偏好设置'),
+                          subtitle: const Text('课程实况、作业、校园消息与活动提醒'),
                           trailing: const Icon(Icons.chevron_right_rounded),
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
@@ -490,6 +490,10 @@ class _SettingsPageState extends State<SettingsPage> {
                             await _courseNotificationStore.save(
                               settings.copyWith(messageEnabled: enabled),
                             );
+                            if (!enabled) {
+                              await CourseNotificationService.instance
+                                  .cancelNewMessageNotifications();
+                            }
                             await UnifiedCapsuleService.instance.syncLocal();
                           },
                         ),
@@ -508,6 +512,10 @@ class _SettingsPageState extends State<SettingsPage> {
                             await _courseNotificationStore.save(
                               settings.copyWith(homeworkEnabled: enabled),
                             );
+                            if (!enabled) {
+                              await CourseNotificationService.instance
+                                  .cancelNewHomeworkNotifications();
+                            }
                             await UnifiedCapsuleService.instance.syncLocal();
                           },
                         ),
