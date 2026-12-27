@@ -109,11 +109,6 @@ class QuickActionCatalog {
       label: '座位预约',
       icon: Icons.event_seat_outlined,
     ),
-    QuickActionItem(
-      id: 'semester_recap',
-      label: '学期回顾',
-      icon: Icons.auto_awesome_motion_outlined,
-    ),
     QuickActionItem(id: 'exam', label: '考试安排', icon: Icons.event_note_outlined),
     QuickActionItem(
       id: 'repair',

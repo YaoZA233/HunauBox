@@ -14,6 +14,7 @@ import '../services/agent_conversation_store.dart';
 import '../services/agent_memory_store.dart';
 import '../services/secure_storage_helper.dart';
 import 'about_page.dart';
+import 'semester_recap_page.dart';
 import 'avatar_crop_page.dart';
 import '../widgets/top_fade_scroll_view.dart';
 import 'help_feedback_page.dart';
@@ -271,6 +272,23 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
               child: Column(
                 children: [
+                  if (widget.isLoggedIn) ...[
+                    _ProfileMenuItem(
+                      icon: Icons.auto_awesome_motion_outlined,
+                      title: '学期回顾',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const SemesterRecapPage(),
+                        ),
+                      ),
+                    ),
+                    Divider(
+                      height: 1,
+                      indent: 60,
+                      color: colors.outlineVariant,
+                    ),
+                  ],
                   _ProfileMenuItem(
                     icon: Icons.settings_outlined,
                     title: '设置',

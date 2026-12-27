@@ -28,7 +28,6 @@ import 'payment_code_page.dart';
 import 'physical_fitness_page.dart';
 import 'questionnaire_list_page.dart';
 import 'repair_page.dart';
-import 'semester_recap_page.dart';
 import 'score_page.dart';
 import 'sunshine_page.dart';
 import 'timetable_page.dart';
@@ -204,12 +203,6 @@ class _FunctionPageState extends ConsumerState<FunctionPage> {
             title: '成绩查询',
             subtitle: '学期期末成绩与绩点分析',
             onTap: () => _openProtected(context, const ScorePage()),
-          ),
-          AppCell(
-            icon: Icons.auto_awesome_motion_outlined,
-            title: '学期回顾',
-            subtitle: '把本学期课表计划与成绩汇成可分享故事卡',
-            onTap: () => _openProtected(context, const SemesterRecapPage()),
           ),
           AppCell(
             icon: Icons.directions_run_outlined,
