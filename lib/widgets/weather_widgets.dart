@@ -105,11 +105,17 @@ class WeatherGreeting extends ConsumerWidget {
               ? '$name，今天好'
               : 'HunauBox'
         : '${hasName ? name : '农大学子'}，$weather';
-    return Text(
-      text,
-      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-        fontSize: 25,
-        fontWeight: FontWeight.w800,
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        text,
+        maxLines: 1,
+        softWrap: false,
+        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+          fontSize: 25,
+          fontWeight: FontWeight.w800,
+        ),
       ),
     );
   }

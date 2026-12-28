@@ -275,7 +275,7 @@ class WeeklyCalendarViewState extends State<WeeklyCalendarView> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 child: Text(
-                  '今天没有安排课程',
+                  today ? '今天没有安排课程' : '当天没有安排课程',
                   style: TextStyle(
                     color: colors.onSurfaceVariant,
                     fontSize: 13,

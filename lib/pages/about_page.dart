@@ -360,7 +360,7 @@ class _AboutPageState extends State<AboutPage> {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(18),
                       child: Image.asset(
-                        'assets/icon.png',
+                        'assets/about_icon.webp',
                         width: 72,
                         height: 72,
                         fit: BoxFit.cover,

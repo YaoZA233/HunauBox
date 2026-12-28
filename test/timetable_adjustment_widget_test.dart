@@ -15,8 +15,9 @@ import 'agent_widget_test.dart' show app, memorySettings;
 import 'timetable_adjustment_service_test.dart' show course;
 
 class MemoryTimetableStorage extends TimetableStorage {
-  MemoryTimetableStorage(this.monday);
+  MemoryTimetableStorage(this.monday, {this.hasData = true});
   final DateTime monday;
+  final bool hasData;
   final courses = [
     course('植物学'),
     course('土壤学', weeks: '2,4'),
@@ -25,7 +26,7 @@ class MemoryTimetableStorage extends TimetableStorage {
   List<TimetableAdjustment> adjustments = [];
   bool failWrite = false;
   @override
-  Future<bool> hasLocalTimetable() async => true;
+  Future<bool> hasLocalTimetable() async => hasData;
   @override
   Future<String?> readTimetable() async => 'BEGIN:VCALENDAR\nEND:VCALENDAR';
   @override
@@ -107,6 +108,29 @@ void main() {
   ).subtract(Duration(days: now.weekday - 1));
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('空课表状态直接提供备份恢复入口', (tester) async {
+    final storage = MemoryTimetableStorage(monday, hasData: false);
+    var restoreRequested = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TimetablePage(
+          storage: storage,
+          restoreBackup: () async {
+            restoreRequested = true;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('立即导入'), findsOneWidget);
+    final restoreButton = find.widgetWithText(TextButton, '从备份恢复');
+    expect(restoreButton, findsOneWidget);
+    await tester.tap(restoreButton);
+    await tester.pumpAndSettle();
+    expect(restoreRequested, isTrue);
+  });
 
   testWidgets('AI 入口跳转 Agent，返回时重新读取调课结果', (tester) async {
     final storage = MemoryTimetableStorage(monday);

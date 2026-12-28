@@ -12,6 +12,7 @@ import '../providers/weather_provider.dart';
 import '../services/schedule_repository.dart';
 import '../services/timetable_adjustment_service.dart';
 import '../utils/date_calculator.dart';
+import '../widgets/campus_records_ui.dart';
 
 class TimetableSchedulePage extends ConsumerStatefulWidget {
   const TimetableSchedulePage({
@@ -51,14 +52,30 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
     _anchorDate = DateUtils.dateOnly(widget.initialDate ?? _now());
     _date = _anchorDate;
     _pageController = PageController(initialPage: _initialPage);
-    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
-    });
+    // The timeline only displays minute-resolution times; rebuilding every
+    // second needlessly re-renders the full day's schedule.
+    _scheduleClockRefresh();
     ScheduleRepository.instance.addListener(_load);
     _load();
   }
 
   DateTime _now() => widget.now?.call() ?? DateTime.now();
+
+  void _scheduleClockRefresh() {
+    final now = _now();
+    final nextMinute = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      now.hour,
+      now.minute + 1,
+    );
+    _clockTimer = Timer(nextMinute.difference(now), () {
+      if (!mounted) return;
+      setState(() {});
+      _scheduleClockRefresh();
+    });
+  }
 
   @override
   void dispose() {
@@ -276,10 +293,13 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _add,
-        child: const Icon(Icons.add),
-      ),
+      floatingActionButton: _items(_date).isEmpty
+          ? null
+          : FloatingActionButton(
+              tooltip: '添加日程',
+              onPressed: _add,
+              child: const Icon(Icons.add),
+            ),
       body: PageView.builder(
         controller: _pageController,
         itemBuilder: (context, page) {
@@ -345,9 +365,14 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
             ),
             const SizedBox(height: 22),
             if (items.isEmpty)
-              const Padding(
-                padding: EdgeInsets.only(top: 48),
-                child: Text('当天暂无安排', textAlign: TextAlign.center),
+              CampusRecordsEmpty(
+                title: '当天暂无安排',
+                description: '左右滑动切换日期，也可以为这一天添加一个日程。',
+                action: FilledButton.tonalIcon(
+                  onPressed: _add,
+                  icon: const Icon(Icons.add),
+                  label: const Text('添加日程'),
+                ),
               )
             else
               _timeline(context, items),
@@ -369,7 +394,13 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
         .where((item) => item.start != null && !_isMorning(item))
         .toList();
     final undated = items.where((item) => item.start == null).toList();
-    final next = _nextItem(items, _now());
+    final now = _now();
+    final next =
+        items.isNotEmpty &&
+            items.first.start != null &&
+            DateUtils.isSameDay(items.first.start!, now)
+        ? _nextItem(items, now)
+        : null;
     return Column(
       children: [
         _timelineGroup(context, '上午', morning, _morningExpanded, () {
@@ -396,9 +427,7 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
   static _TimelineItem? _nextItem(List<_TimelineItem> items, DateTime now) {
     final timed = items.where((item) => item.start != null).toList();
     final upcoming = timed.where((item) => !item.start!.isBefore(now));
-    return upcoming.isNotEmpty
-        ? upcoming.first
-        : (timed.isEmpty ? null : timed.first);
+    return upcoming.isEmpty ? null : upcoming.first;
   }
 
   Widget _timelineGroup(

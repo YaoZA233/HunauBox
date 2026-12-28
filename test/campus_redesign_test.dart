@@ -62,6 +62,28 @@ void main() {
     expect(find.text('第二节'), findsOneWidget);
   });
 
+  testWidgets('周表只把今天的空课日标成今天', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final today = DateUtils.dateOnly(DateTime.now());
+    final monday = DateTime(
+      today.year,
+      today.month,
+      today.day - today.weekday + 1,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WeeklyCalendarView(courses: const [], firstWeekMonday: monday),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('今天没有安排课程'), findsOneWidget);
+    expect(find.text('当天没有安排课程'), findsNWidgets(6));
+  });
+
   testWidgets('周表课程名和教室完整展示，重叠课程可分别查看且窄屏不溢出', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 680));
     addTearDown(() => tester.binding.setSurfaceSize(null));

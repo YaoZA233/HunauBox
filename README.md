@@ -129,7 +129,8 @@ flutter run
 默认推荐按 ABI 拆分，避免一个 APK 同时携带多种 CPU 架构的 Flutter 原生库：
 
 ```bash
-flutter build apk --release --split-per-abi
+flutter build apk --release --split-per-abi \
+  --split-debug-info=release-symbols/1.1.0+15
 ```
 
 输出到 `build/app/outputs/flutter-apk/`，分别为 `app-arm64-v8a-release.apk`、
@@ -139,6 +140,10 @@ flutter build apk --release --split-per-abi
 ```bash
 flutter build apk --release
 ```
+
+`--split-debug-info` 会把 Dart 调试符号移到 APK 外，减小发布包体积。请按版本保留
+`release-symbols/` 下生成的符号文件，并与对应 APK 一起归档；没有对应符号文件时，Dart
+崩溃堆栈将无法还原为可读的函数名。升级应用版本后，也应更新命令里的目录名。
 
 ### Android App Bundle
 

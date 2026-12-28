@@ -1,0 +1,25 @@
+{
+  "format": "smart_hunan_agri.timetable_backup",
+  "version": 1,
+  "createdAt": "2026-12-28T05:56:00.000Z",
+  "payload": {
+    "semester": "2026-2027-1",
+    "firstWeekMonday": "2026-12-28T00:00:00.000",
+    "courses": [
+      {
+        "id": "ui_acceptance_20261228",
+        "name": "课表验收测试课（安全夹具）",
+        "teacher": "测试数据（非真实课程）",
+        "classroom": "TEST-ONLY",
+        "weeks": "1",
+        "periods": "11-12",
+        "dayOfWeek": 1,
+        "startPeriod": 11,
+        "endPeriod": 12,
+        "isCustom": true
+      }
+    ],
+    "adjustments": []
+  },
+  "sha256": "29cdfea6264b09f1a1cb914aa0a1305165a5deb65a38a55c40492e4fad28c8c3"
+}

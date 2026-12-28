@@ -38,9 +38,10 @@ enum _TimetableAction {
 }
 
 class TimetablePage extends StatefulWidget {
-  const TimetablePage({super.key, this.storage});
+  const TimetablePage({super.key, this.storage, this.restoreBackup});
 
   final TimetableStorage? storage;
+  final Future<void> Function()? restoreBackup;
 
   @override
   State<TimetablePage> createState() => _TimetablePageState();
@@ -172,6 +173,7 @@ class _TimetablePageState extends State<TimetablePage> {
             child: _courses.isEmpty || _firstWeekMonday == null
                 ? EmptyTimetableState(
                     onDownload: _openDownload,
+                    onRestoreBackup: _handleRestoreBackup,
                     topInset: viewportInset,
                   )
                 : AppMotionIndexedStack(
@@ -254,9 +256,12 @@ class _TimetablePageState extends State<TimetablePage> {
       case _TimetableAction.exportBackup:
         _exportTimetableBackup();
       case _TimetableAction.importBackup:
-        _importTimetableBackup();
+        _handleRestoreBackup();
     }
   }
+
+  Future<void> _handleRestoreBackup() =>
+      (widget.restoreBackup ?? _importTimetableBackup)();
 
   void _handleTodayClick() {
     if (_dailyView) {

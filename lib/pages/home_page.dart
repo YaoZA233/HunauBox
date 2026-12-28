@@ -517,6 +517,12 @@ class _HomePageState extends ConsumerState<HomePage>
                       .map(QuickActionCatalog.byId)
                       .whereType<QuickActionItem>()
                       .toList();
+                  final labelFontSize = MediaQuery.textScalerOf(
+                    context,
+                  ).scale(12);
+                  // Leave enough room for two scaled label lines below the
+                  // icon instead of clipping labels at the default tile size.
+                  final tileExtent = 70 + labelFontSize * 2.4;
 
                   return AppCard(
                     variant: hasBackground
@@ -533,13 +539,12 @@ class _HomePageState extends ConsumerState<HomePage>
                       padding: EdgeInsets.zero,
                       physics: const NeverScrollableScrollPhysics(),
                       itemCount: items.length,
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 4,
-                            mainAxisSpacing: 8,
-                            crossAxisSpacing: 4,
-                            childAspectRatio: 0.72,
-                          ),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 4,
+                        mainAxisSpacing: 8,
+                        crossAxisSpacing: 4,
+                        mainAxisExtent: tileExtent,
+                      ),
                       itemBuilder: (context, index) {
                         final item = items[index];
                         return _buildQuickAction(
@@ -1519,9 +1524,14 @@ class _HomePageState extends ConsumerState<HomePage>
   }
 
   Future<void> _handleQuickActionTap(String id) async {
+    // Timetable backup recovery is entirely local, so it must remain available
+    // before campus authentication. Other campus features keep the global gate.
+    const localFeatures = {'timetable'};
     // WebVPN pages establish/reuse their own session when they open.
     const webVpnFeatures = {'school_calendar', 'campus_card_loss', 'deepseek'};
-    if (!webVpnFeatures.contains(id) && !await _ensureLoggedInForFeature()) {
+    if (!localFeatures.contains(id) &&
+        !webVpnFeatures.contains(id) &&
+        !await _ensureLoggedInForFeature()) {
       return;
     }
     if (!mounted) return;

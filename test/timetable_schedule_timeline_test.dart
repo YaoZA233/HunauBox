@@ -55,5 +55,48 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('午间'), findsOneWidget);
+
+    // Browsing another day must not mark its first event as today's next item.
+    await tester.fling(find.byType(PageView), const Offset(-400, 0), 1200);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('next-timeline-node')), findsNothing);
+  });
+
+  testWidgets('does not mark a finished item as the next item', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: TimetableSchedulePage(
+            initialDate: date,
+            now: () => DateTime(2025, 5, 14, 21),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('next-timeline-node')), findsNothing);
+  });
+
+  testWidgets('空日状态显示解释和添加入口，打开新增日程表单', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: TimetableSchedulePage(
+            initialDate: date,
+            now: () => DateTime(2025, 5, 14, 8),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('当天暂无安排'), findsOneWidget);
+    expect(find.textContaining('左右滑动切换日期'), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, '添加日程'));
+    await tester.pumpAndSettle();
+    expect(find.text('新增日程'), findsOneWidget);
   });
 }
