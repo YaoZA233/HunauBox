@@ -34,7 +34,13 @@ void main() {
         overrides: [
           chaoxingCoursesProvider.overrideWith((ref) async => courses),
         ],
-        child: const MaterialApp(home: ChaoxingCoursesPage()),
+        child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: const ChaoxingCoursesPage(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -69,7 +75,13 @@ void main() {
             return courses;
           }),
         ],
-        child: const MaterialApp(home: ChaoxingCoursesPage()),
+        child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: const ChaoxingCoursesPage(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
