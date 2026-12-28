@@ -31,7 +31,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  String dateText(DateTime date) => '${date.year}年${date.month}月${date.day}日';
+  String dateText(DateTime date) =>
+      '${date.month}月${date.day}日 · 星期${'一二三四五六日'[date.weekday - 1]}';
 
   Future<void> swipe(WidgetTester tester, Offset offset) async {
     await tester.fling(find.byType(PageView), offset, 1200);
@@ -62,13 +63,18 @@ void main() {
     await mount(tester);
     await swipe(tester, const Offset(-400, 0));
     await swipe(tester, const Offset(-400, 0));
-    expect(find.text(dateText(initial.add(const Duration(days: 2)))), findsOneWidget);
+    expect(
+      find.text(dateText(initial.add(const Duration(days: 2)))),
+      findsOneWidget,
+    );
     await swipe(tester, const Offset(400, 0));
     await swipe(tester, const Offset(400, 0));
     expect(find.text(dateText(initial)), findsOneWidget);
   });
 
-  testWidgets('time range stays on one line on a narrow screen', (tester) async {
+  testWidgets('time range stays on one line on a narrow screen', (
+    tester,
+  ) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(
       'personal_schedule_${ScheduleRepository.dateKey(initial)}',

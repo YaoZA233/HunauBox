@@ -108,9 +108,8 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
     _load();
   }
 
-  DateTime _dateForPage(int page) => DateUtils.dateOnly(
-    _anchorDate.add(Duration(days: page - _initialPage)),
-  );
+  DateTime _dateForPage(int page) =>
+      DateUtils.dateOnly(_anchorDate.add(Duration(days: page - _initialPage)));
 
   List<_Course> _courses(DateTime date) {
     final monday = widget.firstWeekMonday;
@@ -172,7 +171,8 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
         );
       }
     }
-    final events = _eventsByDate[ScheduleRepository.dateKey(date)] ??
+    final events =
+        _eventsByDate[ScheduleRepository.dateKey(date)] ??
         (date == _date ? _events : const <ScheduleEntry>[]);
     for (final event in events) {
       final start = _parseTime(event.start);
@@ -280,39 +280,16 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
         onPressed: _add,
         child: const Icon(Icons.add),
       ),
-      body: Column(
-        children: [
-          _dayNavigation(),
-          Expanded(
-            child: PageView.builder(
-              controller: _pageController,
-              itemBuilder: (context, page) {
-                final pageDate = _dateForPage(page);
-                return _dayPage(context, pageDate);
-              },
-              onPageChanged: (page) =>
-                  _changeDate(_dateForPage(page), page: page),
-            ),
-          ),
-        ],
+      body: PageView.builder(
+        controller: _pageController,
+        itemBuilder: (context, page) {
+          final pageDate = _dateForPage(page);
+          return _dayPage(context, pageDate);
+        },
+        onPageChanged: (page) => _changeDate(_dateForPage(page), page: page),
       ),
     );
   }
-
-  Widget _dayNavigation() => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 12),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        const SizedBox(width: 48),
-        TextButton(
-          onPressed: _pickDate,
-          child: Text('${_date.year}年${_date.month}月${_date.day}日'),
-        ),
-        const SizedBox(width: 48),
-      ],
-    ),
-  );
 
   Widget _dayPage(BuildContext context, DateTime pageDate) {
     final items = _items(pageDate);
