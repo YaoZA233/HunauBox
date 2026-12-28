@@ -14,7 +14,6 @@ import 'package:smart_hunan_agri/providers/campus_api_provider.dart';
 import 'package:smart_hunan_agri/providers/homework_provider.dart';
 import 'package:smart_hunan_agri/providers/notice_provider.dart';
 import 'package:smart_hunan_agri/services/homework_storage.dart';
-import 'package:smart_hunan_agri/services/chaoxing_cache_store.dart';
 
 const room1 = SavedElectricityRoom(
   areaName: '东湖校区',
@@ -319,39 +318,13 @@ void main() {
     );
   });
 
-  testWidgets('学习通卡片显示当前账号缓存并支持添加不同尺寸', (tester) async {
-    FlutterSecureStorage.setMockInitialValues({'user': 'alice'});
-    final cache = ChaoxingCacheStore(account: () async => 'alice');
-    await cache.write('alice', 'messages', {
-      'conversations': [{}, {}, {}],
-    });
-    await cache.write('alice', 'courses', {
-      'items': [{}, {}],
-    });
+  testWidgets('概览不展示已移除的学习通消息和课程卡片', (tester) async {
     await tester.pumpWidget(overviewApp());
     await tester.pumpAndSettle();
-    await tester.ensureVisible(overviewCard('chaoxing_messages'));
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: overviewCard('chaoxing_messages'),
-        matching: find.text('3'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: overviewCard('chaoxing_courses'),
-        matching: find.text('2'),
-      ),
-      findsOneWidget,
-    );
-    await tester.drag(find.byType(CustomScrollView).first, const Offset(0, 2500));
-    await tester.pumpAndSettle();
-    await openCardManager(tester);
-    await tester.pumpAndSettle();
-    await revealInSheet(tester, find.byTooltip('添加学习通课程大卡'), manageScrollable);
-    expect(find.byTooltip('添加学习通课程小卡'), findsOneWidget);
+    expect(overviewCard('chaoxing_messages'), findsNothing);
+    expect(overviewCard('chaoxing_courses'), findsNothing);
+    expect(find.text('学习通消息'), findsNothing);
+    expect(find.text('学习通课程'), findsNothing);
   });
 
   testWidgets('余额预警与校园卡电费记录从余额工具分别打开', (tester) async {
@@ -428,8 +401,6 @@ void main() {
       'recent_bill|large',
       'electricity_2|large',
       'electricity_1|large',
-      'chaoxing_messages|small',
-      'chaoxing_courses|small',
     ]);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
@@ -628,18 +599,19 @@ void main() {
             loadCardInfo: loadCard,
             loadElectricityBalance: (room) async =>
                 ElectricityBalanceInfo(balance: '1234.56'),
-            loadRecentBills: ({
-              required String beginDate,
-              required String endDate,
-              required String tradeType,
-            }) async => const [
-              TransactionRecord(
-                merchantName: '第一食堂超长商户名称用于测试溢出情况',
-                amount: '1234.56',
-                time: '2026-10-25 12:30',
-                tradeType: '1',
-              ),
-            ],
+            loadRecentBills:
+                ({
+                  required String beginDate,
+                  required String endDate,
+                  required String tradeType,
+                }) async => const [
+                  TransactionRecord(
+                    merchantName: '第一食堂超长商户名称用于测试溢出情况',
+                    amount: '1234.56',
+                    time: '2026-10-25 12:30',
+                    tradeType: '1',
+                  ),
+                ],
             loadExams: () async => [
               ExamScheduleModel(
                 id: 'e1',
@@ -705,27 +677,28 @@ void main() {
           loadCardInfo: loadCard,
           loadElectricityBalance: (room) async =>
               ElectricityBalanceInfo(balance: '1.00'),
-          loadRecentBills: ({
-            required String beginDate,
-            required String endDate,
-            required String tradeType,
-          }) async {
-            capturedType = tradeType;
-            return const [
-              TransactionRecord(
-                merchantName: '第一食堂',
-                amount: '12.50',
-                time: '2026-10-25 12:30',
-                tradeType: '1',
-              ),
-              TransactionRecord(
-                merchantName: '校园超市',
-                amount: '8.00',
-                time: '2026-10-24 09:00',
-                tradeType: '1',
-              ),
-            ];
-          },
+          loadRecentBills:
+              ({
+                required String beginDate,
+                required String endDate,
+                required String tradeType,
+              }) async {
+                capturedType = tradeType;
+                return const [
+                  TransactionRecord(
+                    merchantName: '第一食堂',
+                    amount: '12.50',
+                    time: '2026-10-25 12:30',
+                    tradeType: '1',
+                  ),
+                  TransactionRecord(
+                    merchantName: '校园超市',
+                    amount: '8.00',
+                    time: '2026-10-24 09:00',
+                    tradeType: '1',
+                  ),
+                ];
+              },
           loadExams: noExams,
         ),
       ),
@@ -757,11 +730,12 @@ void main() {
           loadCardInfo: loadCard,
           loadElectricityBalance: (room) async =>
               ElectricityBalanceInfo(balance: '1.00'),
-          loadRecentBills: ({
-            required String beginDate,
-            required String endDate,
-            required String tradeType,
-          }) async => const [],
+          loadRecentBills:
+              ({
+                required String beginDate,
+                required String endDate,
+                required String tradeType,
+              }) async => const [],
           loadExams: noExams,
         ),
       ),
@@ -784,11 +758,12 @@ void main() {
           loadCardInfo: loadCard,
           loadElectricityBalance: (room) async =>
               ElectricityBalanceInfo(balance: '1.00'),
-          loadRecentBills: ({
-            required String beginDate,
-            required String endDate,
-            required String tradeType,
-          }) async => throw Exception('网络错误'),
+          loadRecentBills:
+              ({
+                required String beginDate,
+                required String endDate,
+                required String tradeType,
+              }) async => throw Exception('网络错误'),
           loadExams: noExams,
         ),
       ),
@@ -845,7 +820,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('无最近考试时不显示考试卡片', (tester) async {
+  testWidgets('无最近考试时仍显示卡片及暂无内容', (tester) async {
     await tester.pumpWidget(
       overviewApp(
         page: BalanceOverviewPage(
@@ -858,7 +833,34 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(overviewCard('exam'), findsNothing);
+    expect(overviewCard('exam'), findsOneWidget);
+    expect(
+      find.descendant(of: overviewCard('exam'), matching: find.text('暂无内容')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('无待截止作业时仍显示卡片及暂无内容', (tester) async {
+    await tester.pumpWidget(
+      overviewApp(
+        page: BalanceOverviewPage(
+          loadCardInfo: loadCard,
+          loadElectricityBalance: (room) async =>
+              ElectricityBalanceInfo(balance: '1.00'),
+          loadRecentBills: noRecentBills,
+          loadExams: noExams,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(overviewCard('upcoming_homework'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: overviewCard('upcoming_homework'),
+        matching: find.text('暂无内容'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('卡片管理排序页可调整并保存顺序', (tester) async {
@@ -908,6 +910,31 @@ void main() {
       find.descendant(of: overviewCard('notice'), matching: find.text('未读消息')),
       findsOneWidget,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('概览小卡内容固定，外层页面仍可滚动', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(overviewApp(textScale: 2));
+    await tester.pumpAndSettle();
+
+    final card = overviewCard('notice');
+    expect(
+      find.descendant(of: card, matching: find.byType(Scrollable)),
+      findsNothing,
+    );
+    final pageScrollable = find
+        .descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final position = tester.state<ScrollableState>(pageScrollable).position;
+    expect(position.maxScrollExtent, greaterThan(0));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(position.pixels, greaterThan(0));
     expect(tester.takeException(), isNull);
   });
 
@@ -1000,8 +1027,6 @@ void main() {
       'recent_bill|large',
       'electricity_1|large',
       'electricity_2|large',
-      'chaoxing_messages|small',
-      'chaoxing_courses|small',
     ]);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
@@ -1154,18 +1179,19 @@ void main() {
           loadCardInfo: loadCard,
           loadElectricityBalance: (room) async =>
               ElectricityBalanceInfo(balance: '1234.56'),
-          loadRecentBills: ({
-            required String beginDate,
-            required String endDate,
-            required String tradeType,
-          }) async => const [
-            TransactionRecord(
-              merchantName: '第一食堂超长商户名称用于测试溢出情况',
-              amount: '1234.56',
-              time: '2026-10-25 12:30',
-              tradeType: '1',
-            ),
-          ],
+          loadRecentBills:
+              ({
+                required String beginDate,
+                required String endDate,
+                required String tradeType,
+              }) async => const [
+                TransactionRecord(
+                  merchantName: '第一食堂超长商户名称用于测试溢出情况',
+                  amount: '1234.56',
+                  time: '2026-10-25 12:30',
+                  tradeType: '1',
+                ),
+              ],
           loadExams: () async => [
             ExamScheduleModel(
               id: 'e1',

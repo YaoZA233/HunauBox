@@ -18,6 +18,7 @@ import 'avatar_crop_page.dart';
 import '../widgets/top_fade_scroll_view.dart';
 import 'help_feedback_page.dart';
 import 'settings_page.dart';
+import 'student_info_page.dart';
 
 class ProfilePage extends StatefulWidget {
   final String? realName;
@@ -47,7 +48,6 @@ class _ProfilePageState extends State<ProfilePage> {
   final _avatarPicker = ImagePicker();
   final _localAvatarStore = LocalAvatarStore();
   String? _localAvatarPath;
-
   @override
   void initState() {
     super.initState();
@@ -159,110 +159,131 @@ class _ProfilePageState extends State<ProfilePage> {
                 borderRadius: BorderRadius.circular(24),
                 border: Border.all(color: colors.outlineVariant),
               ),
-              child: Row(
-                children: [
-                  Semantics(
-                    button: true,
-                    label: '更换本地头像',
-                    child: InkWell(
-                      key: const ValueKey('profile-avatar-button'),
-                      customBorder: const CircleBorder(),
-                      onTap: _pickLocalAvatar,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          CircleAvatar(
-                            radius: 30,
-                            backgroundColor: colors.primaryContainer,
-                            backgroundImage: hasAvatar
-                                ? FileImage(File(displayAvatarPath))
-                                : null,
-                            child: hasAvatar
-                                ? null
-                                : Icon(
-                                    Icons.person_outline_rounded,
-                                    size: 30,
-                                    color: colors.onPrimaryContainer,
+              child: Semantics(
+                button: widget.isLoggedIn,
+                label: '查看学籍个人信息',
+                child: InkWell(
+                  key: const ValueKey('profile-student-info-card'),
+                  borderRadius: BorderRadius.circular(24),
+                  onTap: widget.isLoggedIn
+                      ? () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => StudentInfoPage(
+                                realName: widget.realName,
+                                studentId: widget.studentId,
+                              ),
+                            ),
+                          );
+                        }
+                      : null,
+                  child: Row(
+                    children: [
+                      Semantics(
+                        button: true,
+                        label: '更换本地头像',
+                        child: InkWell(
+                          key: const ValueKey('profile-avatar-button'),
+                          customBorder: const CircleBorder(),
+                          onTap: _pickLocalAvatar,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              CircleAvatar(
+                                radius: 30,
+                                backgroundColor: colors.primaryContainer,
+                                backgroundImage: hasAvatar
+                                    ? FileImage(File(displayAvatarPath))
+                                    : null,
+                                child: hasAvatar
+                                    ? null
+                                    : Icon(
+                                        Icons.person_outline_rounded,
+                                        size: 30,
+                                        color: colors.onPrimaryContainer,
+                                      ),
+                              ),
+                              Positioned(
+                                right: -2,
+                                bottom: -2,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: colors.primary,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: colors.surfaceContainerLowest,
+                                      width: 2,
+                                    ),
                                   ),
-                          ),
-                          Positioned(
-                            right: -2,
-                            bottom: -2,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: colors.primary,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: colors.surfaceContainerLowest,
-                                  width: 2,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(4),
+                                    child: Icon(
+                                      Icons.edit_rounded,
+                                      size: 12,
+                                      color: colors.onPrimary,
+                                    ),
+                                  ),
                                 ),
                               ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(4),
-                                child: Icon(
-                                  Icons.edit_rounded,
-                                  size: 12,
-                                  color: colors.onPrimary,
-                                ),
-                              ),
-                            ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          displayName,
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            color: colors.onSurface,
-                          ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              displayName,
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                                color: colors.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              widget.isLoggedIn
+                                  ? '学号 $displayStudentId'
+                                  : '登录后使用校园服务，设置无需登录',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                            if (_localAvatarPath != null) ...[
+                              Text(
+                                '本地头像正在覆盖学习通头像',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                              TextButton.icon(
+                                onPressed: _restoreDefaultAvatar,
+                                icon: const Icon(
+                                  Icons.restart_alt_rounded,
+                                  size: 17,
+                                ),
+                                label: Text(
+                                  widget.avatarUrl?.isNotEmpty == true
+                                      ? '使用学习通头像'
+                                      : '移除本地头像',
+                                ),
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: EdgeInsets.zero,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
-                        const SizedBox(height: 5),
-                        Text(
-                          widget.isLoggedIn
-                              ? '学号 $displayStudentId'
-                              : '登录后使用校园服务，设置无需登录',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                        if (_localAvatarPath != null) ...[
-                          Text(
-                            '本地头像正在覆盖学习通头像',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                          TextButton.icon(
-                            onPressed: _restoreDefaultAvatar,
-                            icon: const Icon(
-                              Icons.restart_alt_rounded,
-                              size: 17,
-                            ),
-                            label: Text(
-                              widget.avatarUrl?.isNotEmpty == true
-                                  ? '使用学习通头像'
-                                  : '移除本地头像',
-                            ),
-                            style: TextButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
             const SizedBox(height: 28),

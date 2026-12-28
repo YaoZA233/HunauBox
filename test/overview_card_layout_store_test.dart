@@ -21,8 +21,6 @@ void main() {
     'recent_bill|large',
     'electricity_1|large',
     'electricity_2|large',
-    'chaoxing_messages|small',
-    'chaoxing_courses|small',
   ];
 
   group('OverviewCardLayoutStore persistence failures', () {
@@ -98,25 +96,16 @@ void main() {
   group('OverviewCardLayoutStore', () {
     setUp(() => SharedPreferences.setMockInitialValues({}));
 
-    test('adds new cards once and respects later removal', () async {
+    test('drops removed cards from previously saved layouts', () async {
       SharedPreferences.setMockInitialValues({
-        layoutKey: <String>['notice|large', 'campus_card|small'],
+        layoutKey: <String>[
+          'notice|large',
+          'chaoxing_messages|small',
+          'chaoxing_courses|small',
+        ],
       });
-      const store = OverviewCardLayoutStore();
-      final migrated = await store.load();
-      expect(encode(migrated), [
+      expect(encode(await const OverviewCardLayoutStore().load()), [
         'notice|large',
-        'campus_card|small',
-        'chaoxing_messages|small',
-        'chaoxing_courses|small',
-      ]);
-      await store.save(
-        migrated.where((s) => s.cardId != 'chaoxing_messages').toList(),
-      );
-      expect(encode(await store.load()), [
-        'notice|large',
-        'campus_card|small',
-        'chaoxing_courses|small',
       ]);
     });
 
@@ -183,8 +172,6 @@ void main() {
         'exam|large',
         'recent_bill|large',
         'electricity_2|large',
-        'chaoxing_messages|small',
-        'chaoxing_courses|small',
       ]);
     });
 
@@ -197,8 +184,6 @@ void main() {
       expect(encode(await const OverviewCardLayoutStore().load()), [
         'recent_bill|small',
         'notice|large',
-        'chaoxing_messages|small',
-        'chaoxing_courses|small',
       ]);
     });
 
@@ -228,8 +213,6 @@ void main() {
         'electricity_1|large',
         'notice|small',
         'campus_card|large',
-        'chaoxing_messages|small',
-        'chaoxing_courses|small',
       ]);
     });
 

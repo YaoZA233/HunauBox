@@ -10,7 +10,6 @@ import '../providers/campus_api_provider.dart';
 import '../providers/homework_provider.dart';
 import '../providers/notice_provider.dart';
 import '../providers/exam_provider.dart';
-import '../providers/chaoxing_course_provider.dart';
 import '../services/auth_guard.dart';
 import '../services/balance_insights_service.dart';
 import '../services/electricity_balance_cache_coordinator.dart';
@@ -25,14 +24,10 @@ import 'electricity_recharge_page.dart';
 import 'exam_page.dart';
 import 'homework_page.dart';
 import 'notice_page.dart';
-import 'chaoxing_courses_page.dart';
-import 'chaoxing_messages_page.dart';
 
 const _cardLabels = {
   'notice': '未读消息',
   'homework': '待完成作业',
-  'chaoxing_messages': '学习通消息',
-  'chaoxing_courses': '学习通课程',
   'upcoming_homework': '即将截止作业',
   'exam': '最近考试',
   'campus_card': '校园卡',
@@ -41,14 +36,7 @@ const _cardLabels = {
   'electricity_2': '宿舍电费2',
 };
 
-const _taskCardIds = {
-  'notice',
-  'homework',
-  'upcoming_homework',
-  'exam',
-  'chaoxing_messages',
-  'chaoxing_courses',
-};
+const _taskCardIds = {'notice', 'homework', 'upcoming_homework', 'exam'};
 const _slotKeySeparator = '·';
 
 /// 同一内容在布局中的唯一实例键：首次出现用卡片 id，重复出现追加序号。
@@ -170,10 +158,6 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
   ExamScheduleModel? _nextExam;
   bool _examLoading = false;
   int _examRequestId = 0;
-  int? _chaoxingConversationCount;
-  int? _chaoxingCourseCount;
-  int _chaoxingSnapshotRequestId = 0;
-
   final _layoutStore = const OverviewCardLayoutStore();
   List<OverviewCardSlot> _layout = OverviewCardLayoutStore.defaultLayout;
   List<OverviewCardSlot> _persistedLayout =
@@ -215,40 +199,7 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
       _loadElec(1),
       _loadRecentBill(),
       _loadExams(),
-      _loadChaoxingSnapshots(),
     ]);
-  }
-
-  Future<void> _loadChaoxingSnapshots() async {
-    final requestId = ++_chaoxingSnapshotRequestId;
-    final cache = ref.read(chaoxingCacheProvider);
-    final snapshots = await Future.wait([
-      cache.read('messages'),
-      cache.read('courses'),
-    ]);
-    if (!mounted || requestId != _chaoxingSnapshotRequestId) return;
-    final conversations = snapshots[0]?['conversations'];
-    final courses = snapshots[1]?['items'];
-    setState(() {
-      _chaoxingConversationCount = conversations is List
-          ? conversations.length
-          : null;
-      _chaoxingCourseCount = courses is List ? courses.length : null;
-    });
-  }
-
-  Future<void> _openChaoxing({required bool messages}) async {
-    final result = await AuthGuard.ensureLoggedIn(context);
-    if (!result.allowed || !mounted) return;
-    await Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => messages
-            ? const ChaoxingMessagesPage()
-            : const ChaoxingCoursesPage(),
-      ),
-    );
-    if (mounted) await _loadChaoxingSnapshots();
   }
 
   Future<void> _loadCardLayout() async {
@@ -601,48 +552,6 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
         : _recentBill!.merchantName;
 
     final variants = <String, _OverviewCardVariants>{
-      for (final messages in [true, false])
-        messages
-            ? 'chaoxing_messages'
-            : 'chaoxing_courses': _OverviewCardVariants(
-          large: _BalanceItemCard(
-            icon: messages ? Icons.forum_outlined : Icons.school_outlined,
-            title: messages ? '学习通消息' : '学习通课程',
-            subtitle:
-                (messages
-                        ? _chaoxingConversationCount
-                        : _chaoxingCourseCount) ==
-                    null
-                ? '打开后同步'
-                : '上次同步的结果',
-            value:
-                (messages ? _chaoxingConversationCount : _chaoxingCourseCount)
-                    ?.toString(),
-            symbol: '',
-            unit: messages ? '个会话' : '门课程',
-            isLoading: false,
-            tagText: '查看',
-            onTap: () => _openChaoxing(messages: messages),
-          ),
-          small: _CompactCard(
-            icon: messages ? Icons.forum_outlined : Icons.school_outlined,
-            title: messages ? '学习通消息' : '学习通课程',
-            detail:
-                (messages ? _chaoxingConversationCount : _chaoxingCourseCount)
-                    ?.toString() ??
-                '未同步',
-            badgeLabel:
-                (messages
-                        ? _chaoxingConversationCount
-                        : _chaoxingCourseCount) ==
-                    null
-                ? '去同步'
-                : '上次同步',
-            badgeVariant: AppBadgeVariant.primary,
-            isLoading: false,
-            onTap: () => _openChaoxing(messages: messages),
-          ),
-        ),
       'notice': _OverviewCardVariants(
         large: _MetricCard(
           label: '未读消息',
@@ -687,42 +596,57 @@ class _BalanceOverviewPageState extends ConsumerState<BalanceOverviewPage>
           onTap: _openHomework,
         ),
       ),
-      if (nextHomework != null)
-        'upcoming_homework': _OverviewCardVariants(
-          large: _UpcomingHomeworkCard(
-            homework: nextHomework,
-            onTap: _openHomework,
-          ),
-          small: _CompactCard(
-            icon: Icons.event_available_outlined,
-            title: '即将截止',
-            detail: nextHomework.title,
-            badgeLabel: _formatDeadline(nextHomework.endTime),
-            badgeVariant: _isWithinDay(nextHomework.endTime)
-                ? AppBadgeVariant.warning
-                : AppBadgeVariant.neutral,
-            isLoading: false,
-            onTap: _openHomework,
-          ),
+      'upcoming_homework': _OverviewCardVariants(
+        large: nextHomework == null
+            ? _OverviewEmptyCard(
+                icon: Icons.event_available_outlined,
+                title: '即将截止作业',
+                onTap: _openHomework,
+              )
+            : _UpcomingHomeworkCard(
+                homework: nextHomework,
+                onTap: _openHomework,
+              ),
+        small: _CompactCard(
+          icon: Icons.event_available_outlined,
+          title: '即将截止',
+          detail: nextHomework?.title ?? '暂无内容',
+          badgeLabel: nextHomework == null
+              ? '暂无内容'
+              : _formatDeadline(nextHomework.endTime),
+          badgeVariant:
+              nextHomework != null && _isWithinDay(nextHomework.endTime)
+              ? AppBadgeVariant.warning
+              : AppBadgeVariant.neutral,
+          isLoading: false,
+          onTap: _openHomework,
         ),
-      if (_nextExam != null)
-        'exam': _OverviewCardVariants(
-          large: _UpcomingExamCard(exam: _nextExam!, onTap: _openExam),
-          small: _CompactCard(
-            icon: Icons.event_note_outlined,
-            title: '最近考试',
-            detail: _nextExam!.title,
-            badgeLabel: _nextExam!.time != null
-                ? _formatExamTime(_nextExam!.time!)
-                : '时间待定',
-            badgeVariant:
-                _nextExam!.time != null && _isWithinDay(_nextExam!.time!)
-                ? AppBadgeVariant.warning
-                : AppBadgeVariant.neutral,
-            isLoading: false,
-            onTap: _openExam,
-          ),
+      ),
+      'exam': _OverviewCardVariants(
+        large: _nextExam == null
+            ? _OverviewEmptyCard(
+                icon: Icons.event_note_outlined,
+                title: '最近考试',
+                onTap: _openExam,
+              )
+            : _UpcomingExamCard(exam: _nextExam!, onTap: _openExam),
+        small: _CompactCard(
+          icon: Icons.event_note_outlined,
+          title: '最近考试',
+          detail: _nextExam?.title ?? '暂无内容',
+          badgeLabel: _nextExam == null
+              ? '暂无内容'
+              : _nextExam!.time != null
+              ? _formatExamTime(_nextExam!.time!)
+              : '时间待定',
+          badgeVariant:
+              _nextExam?.time != null && _isWithinDay(_nextExam!.time!)
+              ? AppBadgeVariant.warning
+              : AppBadgeVariant.neutral,
+          isLoading: false,
+          onTap: _openExam,
         ),
+      ),
       'campus_card': _OverviewCardVariants(
         large: _BalanceItemCard(
           icon: Icons.credit_card_rounded,
@@ -1717,12 +1641,17 @@ class _CompactCard extends StatelessWidget {
             padding: EdgeInsets.all(tight ? AppSpacing.sm : AppSpacing.md),
             child: LayoutBuilder(
               builder: (context, inner) {
-                // Preserve square geometry at large text sizes. Content may scroll
-                // vertically inside exceptionally small cells instead of overflowing.
-                return SingleChildScrollView(
-                  primary: false,
+                // Keep the square card static even when large text needs more
+                // room; scale its contents down rather than adding a viewport.
+                return FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.topLeft,
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: inner.maxHeight),
+                    constraints: BoxConstraints(
+                      minWidth: inner.maxWidth,
+                      maxWidth: inner.maxWidth,
+                      minHeight: inner.maxHeight,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1790,6 +1719,39 @@ class _CompactCard extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _OverviewEmptyCard extends StatelessWidget {
+  const _OverviewEmptyCard({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return AppCard(
+      backgroundMaterial: true,
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm + 2,
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: colors.primary, size: 20),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(child: Text(title)),
+          Text('暂无内容', style: TextStyle(color: colors.onSurfaceVariant)),
+        ],
       ),
     );
   }

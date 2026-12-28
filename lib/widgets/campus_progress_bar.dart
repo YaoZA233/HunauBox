@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../models/motion_settings.dart';
+
 /// Shared determinate progress treatment. Value changes settle smoothly so
 /// progress does not jump when data arrives in chunks.
 class CampusProgressBar extends StatelessWidget {
@@ -32,30 +34,135 @@ class CampusProgressBar extends StatelessWidget {
       );
     }
     final colors = Theme.of(context).colorScheme;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final reduceMotion = MotionSettings.of(context).reduced(context);
     final target = value!.clamp(0.0, 1.0);
     return Semantics(
       label: semanticsLabel,
       value: '${(target * 100).round()}%',
-      child: ClipRRect(
+      child: _CampusDeterminateProgressBar(
+        value: target,
+        reduceMotion: reduceMotion,
+        minHeight: minHeight,
+        backgroundColor: backgroundColor ?? colors.surfaceContainerHighest,
+        color: color ?? colors.primary,
         borderRadius: borderRadius ?? BorderRadius.circular(minHeight),
-        child: SizedBox(
-          height: minHeight,
-          child: ColoredBox(
-            color: backgroundColor ?? colors.surfaceContainerHighest,
-            child: TweenAnimationBuilder<double>(
-              tween: Tween<double>(end: target),
-              duration: reduceMotion
-                  ? Duration.zero
-                  : const Duration(milliseconds: 240),
-              curve: Curves.easeOutCubic,
-              builder: (context, progress, _) => Align(
-                alignment: Alignment.centerLeft,
-                child: FractionallySizedBox(
-                  widthFactor: progress,
-                  heightFactor: 1,
-                  child: ColoredBox(color: color ?? colors.primary),
+      ),
+    );
+  }
+}
+
+class _CampusDeterminateProgressBar extends StatefulWidget {
+  const _CampusDeterminateProgressBar({
+    required this.value,
+    required this.reduceMotion,
+    required this.minHeight,
+    required this.backgroundColor,
+    required this.color,
+    required this.borderRadius,
+  });
+
+  final double value;
+  final bool reduceMotion;
+  final double minHeight;
+  final Color backgroundColor;
+  final Color color;
+  final BorderRadius borderRadius;
+
+  @override
+  State<_CampusDeterminateProgressBar> createState() =>
+      _CampusDeterminateProgressBarState();
+}
+
+class _CampusDeterminateProgressBarState
+    extends State<_CampusDeterminateProgressBar>
+    with TickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 240),
+  );
+  late final AnimationController _waveController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2200),
+  );
+  late Animation<double> _animation;
+  bool _tickerEnabled = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _animation = AlwaysStoppedAnimation(widget.reduceMotion ? widget.value : 0);
+    if (!widget.reduceMotion) _animateFromCurrent(widget.value);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tickerEnabled = TickerMode.valuesOf(context).enabled;
+    _syncWaveAnimation();
+  }
+
+  @override
+  void didUpdateWidget(covariant _CampusDeterminateProgressBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.reduceMotion) {
+      _controller.stop();
+      _waveController.stop();
+      _animation = AlwaysStoppedAnimation(widget.value);
+    } else {
+      if (oldWidget.reduceMotion) {
+        _animateFromCurrent(widget.value);
+      } else if (oldWidget.value != widget.value) {
+        _animateFromCurrent(widget.value);
+      }
+      _syncWaveAnimation();
+    }
+  }
+
+  void _syncWaveAnimation() {
+    if (widget.reduceMotion || !_tickerEnabled || widget.value <= 0) {
+      _waveController.stop();
+    } else if (!_waveController.isAnimating) {
+      _waveController.repeat();
+    }
+  }
+
+  void _animateFromCurrent(double target) {
+    final current = _animation.value;
+    _controller
+      ..stop()
+      ..value = 0;
+    _animation = Tween<double>(
+      begin: current,
+      end: target,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _waveController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: widget.borderRadius,
+      child: SizedBox(
+        height: widget.minHeight,
+        child: ColoredBox(
+          color: widget.backgroundColor,
+          child: AnimatedBuilder(
+            animation: Listenable.merge([_animation, _waveController]),
+            builder: (context, _) => RepaintBoundary(
+              child: CustomPaint(
+                painter: _ProgressSurfacePainter(
+                  progress: _animation.value,
+                  wave: _waveController.value,
+                  color: widget.color,
                 ),
+                child: const SizedBox.expand(),
               ),
             ),
           ),
@@ -63,6 +170,39 @@ class CampusProgressBar extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ProgressSurfacePainter extends CustomPainter {
+  const _ProgressSurfacePainter({
+    required this.progress,
+    required this.wave,
+    required this.color,
+  });
+
+  final double progress;
+  final double wave;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final width = size.width * progress;
+    if (width <= 0 || size.height <= 0) return;
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(0, 0, width, size.height));
+    canvas.drawRect(Rect.fromLTWH(0, 0, width, size.height), Paint()..color = color);
+    // A barely visible diagonal sheen stays clipped to the confirmed fill.
+    final sheen = Paint()..color = color.withValues(alpha: .07);
+    final offset = (wave * size.width * 1.5) - size.width;
+    canvas.drawRect(
+      Rect.fromLTWH(offset, 0, size.width * .18, size.height),
+      sheen,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _ProgressSurfacePainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.wave != wave || oldDelegate.color != color;
 }
 
 class _CampusIndeterminateProgressBar extends StatefulWidget {
@@ -140,9 +280,7 @@ class _CampusIndeterminateProgressBarState
                     child: SizedBox(
                       width: segmentWidth,
                       height: widget.minHeight,
-                      child: ColoredBox(
-                        color: widget.color ?? colors.primary,
-                      ),
+                      child: ColoredBox(color: widget.color ?? colors.primary),
                     ),
                   );
                 },
