@@ -173,6 +173,8 @@ class _ProfilePageState extends State<ProfilePage> {
                               builder: (_) => StudentInfoPage(
                                 realName: widget.realName,
                                 studentId: widget.studentId,
+                                avatarUrl: widget.avatarUrl,
+                                localAvatarPath: _localAvatarPath,
                               ),
                             ),
                           );
@@ -254,13 +256,6 @@ class _ProfilePageState extends State<ProfilePage> {
                               ),
                             ),
                             if (_localAvatarPath != null) ...[
-                              Text(
-                                '本地头像正在覆盖学习通头像',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
                               TextButton.icon(
                                 onPressed: _restoreDefaultAvatar,
                                 icon: const Icon(

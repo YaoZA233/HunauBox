@@ -323,10 +323,21 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 100),
           children: [
             Container(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
               decoration: BoxDecoration(
-                color: colors.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(14),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    colors.primaryContainer,
+                    Color.lerp(
+                      colors.primaryContainer,
+                      colors.surfaceContainerHigh,
+                      .38,
+                    )!,
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(24),
               ),
               child: Row(
                 children: [
@@ -337,13 +348,11 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                         Text(
                           '${pageDate.month}月${pageDate.day}日 · 星期${'一二三四五六日'[pageDate.weekday - 1]}',
                           style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 5),
-                        Text(
-                          _quote(pageDate),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: colors.onSurfaceVariant),
+                              ?.copyWith(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                                color: colors.onPrimaryContainer,
+                              ),
                         ),
                       ],
                     ),
@@ -353,10 +362,15 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Icon(weather.data!.icon, size: 22),
+                        Icon(
+                          weather.data!.icon,
+                          size: 25,
+                          color: colors.onPrimaryContainer,
+                        ),
                         Text(
                           '${weather.data!.label} ${weatherTemperature(weather.data!.temperature, weather.settings.unit)}',
-                          style: Theme.of(context).textTheme.labelSmall,
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: colors.onPrimaryContainer),
                         ),
                       ],
                     ),
@@ -380,12 +394,6 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
         ),
       ],
     );
-  }
-
-  static String _quote(DateTime date) {
-    const quotes = ['把重要的事，留给今天。', '慢一点，也是在向前。', '清晰安排，安心生活。', '先完成，再完美。'];
-    return quotes[date.difference(DateTime(2020, 1, 1)).inDays.abs() %
-        quotes.length];
   }
 
   Widget _timeline(BuildContext context, List<_TimelineItem> items) {
@@ -454,10 +462,23 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
           child: InkWell(
             onTap: toggle,
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
+              padding: const EdgeInsets.only(top: 18, bottom: 12),
               child: Row(
                 children: [
-                  Text(label, style: Theme.of(context).textTheme.titleMedium),
+                  Icon(
+                    label == '上午'
+                        ? Icons.wb_sunny_outlined
+                        : Icons.nights_stay_outlined,
+                    size: 19,
+                    color: colors.primary,
+                  ),
+                  const SizedBox(width: 9),
+                  Text(
+                    label,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   const Spacer(),
                   AnimatedRotation(
                     turns: expanded ? 0 : -0.25,
@@ -500,6 +521,12 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
     ColorScheme colors,
   ) {
     final markerColor = isNext ? colors.tertiary : colors.primary;
+    final markerBackground = isNext
+        ? colors.tertiaryContainer
+        : colors.primaryContainer;
+    final markerIconColor = isNext
+        ? colors.onTertiaryContainer
+        : colors.onPrimaryContainer;
     final timeStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
       color: isNext ? colors.tertiary : null,
       fontWeight: isNext ? FontWeight.w700 : null,
@@ -530,17 +557,24 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
               children: [
                 Container(
                   key: isNext ? const ValueKey('next-timeline-node') : null,
-                  width: isNext ? 11 : 9,
-                  height: isNext ? 11 : 9,
-                  margin: const EdgeInsets.only(top: 17),
+                  width: 24,
+                  height: 24,
+                  margin: const EdgeInsets.only(top: 10),
                   decoration: BoxDecoration(
-                    color: markerColor,
+                    color: markerBackground,
                     shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    _itemIcon(item),
+                    size: 14,
+                    color: markerIconColor,
                   ),
                 ),
                 if (hasLine)
                   Expanded(
-                    child: Container(width: 1.5, color: colors.outlineVariant),
+                    child: CustomPaint(
+                      painter: _DottedLinePainter(color: colors.outlineVariant),
+                    ),
                   ),
               ],
             ),
@@ -554,21 +588,29 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                     ? null
                     : () => _delete(item.event!),
                 child: Container(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                   decoration: BoxDecoration(
                     color: colors.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: isNext
+                          ? markerColor.withValues(alpha: .45)
+                          : colors.outlineVariant.withValues(alpha: .35),
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         item.title,
-                        style: Theme.of(context).textTheme.titleMedium,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 6),
                       Text(
                         item.type,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
@@ -583,6 +625,33 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
       ),
     );
   }
+
+  IconData _itemIcon(_TimelineItem item) {
+    if (item.type.startsWith('课程')) return Icons.school_outlined;
+    if (item.type == '作业') return Icons.assignment_outlined;
+    if (item.type == '考试') return Icons.event_available_outlined;
+    return Icons.event_note_outlined;
+  }
+}
+
+class _DottedLinePainter extends CustomPainter {
+  const _DottedLinePainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    const radius = 1.5;
+    const spacing = 8.0;
+    for (var y = 2.0; y < size.height; y += spacing) {
+      canvas.drawCircle(Offset(size.width / 2, y), radius, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DottedLinePainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _TimelineItem {

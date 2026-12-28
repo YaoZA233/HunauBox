@@ -784,10 +784,14 @@ class _HomePageState extends ConsumerState<HomePage>
                       ClipRRect(
                         borderRadius: AppRadius.roundedSm,
                         child: CampusProgressBar(
-                          minHeight: 5,
+                          minHeight: 6,
                           value: hasSemester ? progress : 0,
                           backgroundColor: colors.surfaceContainerHighest,
                           color: colors.primary,
+                          semanticsLabel: '学期进度',
+                          valueAnimationDuration: const Duration(
+                            milliseconds: 560,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 5),
@@ -1269,10 +1273,14 @@ class _HomePageState extends ConsumerState<HomePage>
                       ClipRRect(
                         borderRadius: BorderRadius.circular(2),
                         child: CampusProgressBar(
-                          minHeight: 5,
+                          minHeight: 6,
                           value: hasSemester ? progress : 0,
                           backgroundColor: colors.surfaceContainerHighest,
                           color: colors.secondary,
+                          semanticsLabel: '学期进度',
+                          valueAnimationDuration: const Duration(
+                            milliseconds: 560,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 7),

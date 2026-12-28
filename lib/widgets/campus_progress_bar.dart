@@ -13,6 +13,7 @@ class CampusProgressBar extends StatelessWidget {
     this.color,
     this.semanticsLabel,
     this.borderRadius,
+    this.valueAnimationDuration = const Duration(milliseconds: 240),
   });
 
   final double? value;
@@ -21,6 +22,9 @@ class CampusProgressBar extends StatelessWidget {
   final Color? color;
   final String? semanticsLabel;
   final BorderRadius? borderRadius;
+
+  /// Duration used to settle changes to a known progress value.
+  final Duration valueAnimationDuration;
 
   @override
   Widget build(BuildContext context) {
@@ -46,6 +50,7 @@ class CampusProgressBar extends StatelessWidget {
         backgroundColor: backgroundColor ?? colors.surfaceContainerHighest,
         color: color ?? colors.primary,
         borderRadius: borderRadius ?? BorderRadius.circular(minHeight),
+        valueAnimationDuration: valueAnimationDuration,
       ),
     );
   }
@@ -59,6 +64,7 @@ class _CampusDeterminateProgressBar extends StatefulWidget {
     required this.backgroundColor,
     required this.color,
     required this.borderRadius,
+    required this.valueAnimationDuration,
   });
 
   final double value;
@@ -67,6 +73,7 @@ class _CampusDeterminateProgressBar extends StatefulWidget {
   final Color backgroundColor;
   final Color color;
   final BorderRadius borderRadius;
+  final Duration valueAnimationDuration;
 
   @override
   State<_CampusDeterminateProgressBar> createState() =>
@@ -75,17 +82,12 @@ class _CampusDeterminateProgressBar extends StatefulWidget {
 
 class _CampusDeterminateProgressBarState
     extends State<_CampusDeterminateProgressBar>
-    with TickerProviderStateMixin {
+    with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 240),
-  );
-  late final AnimationController _waveController = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 2200),
+    duration: widget.valueAnimationDuration,
   );
   late Animation<double> _animation;
-  bool _tickerEnabled = true;
 
   @override
   void initState() {
@@ -95,18 +97,13 @@ class _CampusDeterminateProgressBarState
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _tickerEnabled = TickerMode.valuesOf(context).enabled;
-    _syncWaveAnimation();
-  }
-
-  @override
   void didUpdateWidget(covariant _CampusDeterminateProgressBar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.valueAnimationDuration != widget.valueAnimationDuration) {
+      _controller.duration = widget.valueAnimationDuration;
+    }
     if (widget.reduceMotion) {
       _controller.stop();
-      _waveController.stop();
       _animation = AlwaysStoppedAnimation(widget.value);
     } else {
       if (oldWidget.reduceMotion) {
@@ -114,15 +111,6 @@ class _CampusDeterminateProgressBarState
       } else if (oldWidget.value != widget.value) {
         _animateFromCurrent(widget.value);
       }
-      _syncWaveAnimation();
-    }
-  }
-
-  void _syncWaveAnimation() {
-    if (widget.reduceMotion || !_tickerEnabled || widget.value <= 0) {
-      _waveController.stop();
-    } else if (!_waveController.isAnimating) {
-      _waveController.repeat();
     }
   }
 
@@ -141,7 +129,6 @@ class _CampusDeterminateProgressBarState
   @override
   void dispose() {
     _controller.dispose();
-    _waveController.dispose();
     super.dispose();
   }
 
@@ -154,12 +141,11 @@ class _CampusDeterminateProgressBarState
         child: ColoredBox(
           color: widget.backgroundColor,
           child: AnimatedBuilder(
-            animation: Listenable.merge([_animation, _waveController]),
+            animation: _animation,
             builder: (context, _) => RepaintBoundary(
               child: CustomPaint(
                 painter: _ProgressSurfacePainter(
                   progress: _animation.value,
-                  wave: _waveController.value,
                   color: widget.color,
                 ),
                 child: const SizedBox.expand(),
@@ -173,36 +159,25 @@ class _CampusDeterminateProgressBarState
 }
 
 class _ProgressSurfacePainter extends CustomPainter {
-  const _ProgressSurfacePainter({
-    required this.progress,
-    required this.wave,
-    required this.color,
-  });
+  const _ProgressSurfacePainter({required this.progress, required this.color});
 
   final double progress;
-  final double wave;
   final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
     final width = size.width * progress;
     if (width <= 0 || size.height <= 0) return;
-    canvas.save();
-    canvas.clipRect(Rect.fromLTWH(0, 0, width, size.height));
-    canvas.drawRect(Rect.fromLTWH(0, 0, width, size.height), Paint()..color = color);
-    // A barely visible diagonal sheen stays clipped to the confirmed fill.
-    final sheen = Paint()..color = color.withValues(alpha: .07);
-    final offset = (wave * size.width * 1.5) - size.width;
-    canvas.drawRect(
-      Rect.fromLTWH(offset, 0, size.width * .18, size.height),
-      sheen,
+    final fill = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0, 0, width, size.height),
+      Radius.circular(size.height / 2),
     );
-    canvas.restore();
+    canvas.drawRRect(fill, Paint()..color = color);
   }
 
   @override
   bool shouldRepaint(covariant _ProgressSurfacePainter oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.wave != wave || oldDelegate.color != color;
+      oldDelegate.progress != progress || oldDelegate.color != color;
 }
 
 class _CampusIndeterminateProgressBar extends StatefulWidget {

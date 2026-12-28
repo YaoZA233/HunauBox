@@ -318,6 +318,7 @@ class _TimeAndBatteryStatusState extends State<_TimeAndBatteryStatus> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final now = DateTime.now();
     final level = _batteryLevel;
     final charging =
@@ -371,27 +372,34 @@ class _TimeAndBatteryStatusState extends State<_TimeAndBatteryStatus> {
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(3),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: FractionallySizedBox(
-                            widthFactor: (level ?? 0) / 100,
-                            child: ColoredBox(
-                              color: widget.foreground.withValues(alpha: 0.82),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 420),
+                              curve: Curves.easeOutCubic,
+                              width: constraints.maxWidth * (level ?? 0) / 100,
+                              decoration: BoxDecoration(
+                                color: level != null && level <= 20
+                                    ? colors.error
+                                    : colors.primary,
+                                borderRadius: BorderRadius.circular(3),
+                              ),
                             ),
                           ),
-                        ),
-                        if (charging)
-                          Icon(
-                            Icons.bolt_rounded,
-                            size: 11,
-                            color: level != null && level > 48
-                                ? Theme.of(context).colorScheme.surface
-                                : widget.foreground,
-                          ),
-                      ],
+                          if (charging)
+                            Icon(
+                              Icons.bolt_rounded,
+                              size: 11,
+                              color: level != null && level > 48
+                                  ? colors.onPrimary
+                                  : widget.foreground,
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
