@@ -16,6 +16,7 @@ import '../services/auth_guard.dart';
 import '../services/course_schedule_service.dart';
 import '../services/secure_storage_helper.dart';
 import '../services/local_avatar_store.dart';
+import '../services/chaoxing_avatar_service.dart';
 import '../services/quick_action_store.dart';
 import '../services/timetable_storage.dart';
 import '../utils/date_calculator.dart';
@@ -26,7 +27,7 @@ import '../widgets/app_motion.dart';
 import '../widgets/app_ui_kit.dart';
 import '../widgets/weather_widgets.dart';
 import '../widgets/campus_progress_bar.dart';
-import '../widgets/campus_loading_mark.dart';
+import '../widgets/google_avatar_loading_ring.dart';
 import 'function_page.dart';
 import 'library_book_search_page.dart';
 import 'library_borrowing_page.dart';
@@ -81,6 +82,8 @@ class _HomePageState extends ConsumerState<HomePage>
   String? _localAvatarPath;
   final _localAvatarStore = LocalAvatarStore();
   bool _attemptedAutoLogin = false;
+  bool _isLoadingChaoxingAvatar = false;
+  bool _localAvatarLoaded = false;
 
   bool _isLoadingTimetable = false;
   bool _hasTimetable = false;
@@ -106,6 +109,7 @@ class _HomePageState extends ConsumerState<HomePage>
     _wasActive = widget.isActive;
     _quickActionStore.load();
     _loadLocalAvatar();
+    _loadChaoxingAvatar();
     _loadPreviewCourses();
     _courseRefreshTimer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted && widget.isActive) {
@@ -172,8 +176,8 @@ class _HomePageState extends ConsumerState<HomePage>
     setState(() {
       _isLoggedIn = true;
       _realName = identity?.realName;
-      _avatarUrl = null;
     });
+    _loadChaoxingAvatar();
   }
 
   Future<void> _handleLogin() async {
@@ -206,6 +210,7 @@ class _HomePageState extends ConsumerState<HomePage>
         _realName = result['realName'];
         _avatarUrl = result['avatarUrl'];
       });
+      _loadChaoxingAvatar();
       _playLoginSuccessAnimation();
       _loadPreviewCourses();
       _loadSemesterProgress();
@@ -223,7 +228,36 @@ class _HomePageState extends ConsumerState<HomePage>
 
   Future<void> _loadLocalAvatar() async {
     final path = await _localAvatarStore.loadPath();
-    if (mounted) setState(() => _localAvatarPath = path);
+    if (mounted) {
+      setState(() {
+        _localAvatarPath = path;
+        _localAvatarLoaded = true;
+      });
+    }
+    if (path == null) {
+      _loadChaoxingAvatar();
+    }
+  }
+
+  Future<void> _loadChaoxingAvatar() async {
+    if (!_localAvatarLoaded ||
+        _localAvatarPath != null ||
+        _isLoadingChaoxingAvatar) {
+      return;
+    }
+    if (mounted) setState(() => _isLoadingChaoxingAvatar = true);
+    try {
+      final api = ref.read(campusApiProvider);
+      final path = await ChaoxingAvatarService(
+        dio: api.sessionDio.dio,
+        cookieJar: api.cookieJar,
+      ).loadOrFetch();
+      if (mounted && _localAvatarPath == null && path != null) {
+        setState(() => _avatarUrl = path);
+      }
+    } finally {
+      if (mounted) setState(() => _isLoadingChaoxingAvatar = false);
+    }
   }
 
   /// 头像统一进入个人中心；即使未登录也可访问设置。
@@ -282,8 +316,8 @@ class _HomePageState extends ConsumerState<HomePage>
       setState(() {
         _isLoggedIn = true;
         _realName = result.identity?.realName;
-        _avatarUrl = null;
       });
+      _loadChaoxingAvatar();
 
       _playLoginSuccessAnimation();
       _loadPreviewCourses();
@@ -360,6 +394,7 @@ class _HomePageState extends ConsumerState<HomePage>
         _avatarUrl = result.userInfo!['avatarUrl'];
       }
     });
+    _loadChaoxingAvatar();
 
     if (result.userInfo != null) {
       _playLoginSuccessAnimation();
@@ -546,10 +581,39 @@ class _HomePageState extends ConsumerState<HomePage>
                       color: colors.onPrimaryContainer,
                     ),
             ),
-            if (_isLoading)
+            if (_isLoading || _isLoadingChaoxingAvatar)
               Positioned.fill(
-                child: Center(
-                  child: CampusLoadingMark(size: 20, color: colors.primary),
+                child: GoogleAvatarLoadingRing(
+                  isLoading: true,
+                  size: 56,
+                  avatar: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: colors.primaryContainer,
+                      border: Border.all(color: colors.outlineVariant),
+                      image: _localAvatarPath != null
+                          ? DecorationImage(
+                              image: FileImage(File(_localAvatarPath!)),
+                              fit: BoxFit.cover,
+                            )
+                          : _isLoggedIn && _avatarUrl != null
+                          ? DecorationImage(
+                              image: FileImage(File(_avatarUrl!)),
+                              fit: BoxFit.cover,
+                            )
+                          : null,
+                    ),
+                    child:
+                        _localAvatarPath != null ||
+                            (_isLoggedIn && _avatarUrl != null)
+                        ? null
+                        : Icon(
+                            Icons.person_outline_rounded,
+                            color: colors.onPrimaryContainer,
+                          ),
+                  ),
                 ),
               ),
             if (_showLoginSuccessBadge)
@@ -854,14 +918,30 @@ class _HomePageState extends ConsumerState<HomePage>
                       ),
                     ),
                   ),
-                  if (_isLoading)
-                    SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: Center(
-                        child: CampusLoadingMark(
-                          size: 24,
-                          color: Theme.of(context).colorScheme.primary,
+                  if (_isLoading || _isLoadingChaoxingAvatar)
+                    Positioned.fill(
+                      child: GoogleAvatarLoadingRing(
+                        isLoading: true,
+                        size: 56,
+                        avatar: CircleAvatar(
+                          radius: 24,
+                          backgroundColor:
+                              Theme.of(context).colorScheme.primaryContainer,
+                          backgroundImage: _localAvatarPath != null
+                              ? FileImage(File(_localAvatarPath!))
+                                  as ImageProvider
+                              : _isLoggedIn && _avatarUrl != null
+                              ? FileImage(File(_avatarUrl!))
+                              : null,
+                          child: _localAvatarPath != null ||
+                                  (_isLoggedIn && _avatarUrl != null)
+                              ? null
+                              : Icon(
+                                  Icons.person,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onPrimaryContainer,
+                                ),
                         ),
                       ),
                     ),

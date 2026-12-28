@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/campus_api_provider.dart';
 import 'app_ui_kit.dart';
-import 'campus_loading_mark.dart';
 
 class LoginBottomSheet extends ConsumerStatefulWidget {
   const LoginBottomSheet({super.key});
@@ -47,9 +46,9 @@ class _LoginBottomSheetState extends ConsumerState<LoginBottomSheet>
   Future<void> _performLogin() async {
     if (_usernameController.text.trim().isEmpty ||
         _passwordController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请输入学号和密码')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('请输入学号和密码')));
       return;
     }
 
@@ -71,8 +70,7 @@ class _LoginBottomSheetState extends ConsumerState<LoginBottomSheet>
       }
     } catch (e) {
       if (mounted) {
-        final errorMsg =
-            e is CampusException ? e.message : '统一认证连接失败，请稍后重试';
+        final errorMsg = e is CampusException ? e.message : '统一认证连接失败，请稍后重试';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(errorMsg),
@@ -150,10 +148,7 @@ class _LoginBottomSheetState extends ConsumerState<LoginBottomSheet>
               const SizedBox(height: AppSpacing.xs),
               Text(
                 "统一身份认证服务",
-                style: TextStyle(
-                  fontSize: 13,
-                  color: colors.onSurfaceVariant,
-                ),
+                style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
               ),
               const SizedBox(height: AppSpacing.xxl),
 
@@ -193,7 +188,8 @@ class _LoginBottomSheetState extends ConsumerState<LoginBottomSheet>
                       size: 20,
                       color: colors.onSurfaceVariant,
                     ),
-                    onPressed: () => setState(() => _obscureText = !_obscureText),
+                    onPressed: () =>
+                        setState(() => _obscureText = !_obscureText),
                   ),
                 ),
               ),
@@ -214,7 +210,10 @@ class _LoginBottomSheetState extends ConsumerState<LoginBottomSheet>
                       ? const SizedBox(
                           width: 20,
                           height: 20,
-                          child: CampusLoadingMark(size: 16, color: Colors.white),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
                         )
                       : const Text(
                           "登 录",
