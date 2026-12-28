@@ -31,7 +31,6 @@ import 'function_page.dart';
 import 'library_book_search_page.dart';
 import 'library_borrowing_page.dart';
 import 'library_seat_reserve_page.dart';
-import 'semester_recap_page.dart';
 import 'empty_classroom_page.dart';
 import 'score_page.dart';
 import 'timetable_page.dart';
@@ -1465,13 +1464,6 @@ class _HomePageState extends ConsumerState<HomePage>
       await Navigator.of(
         context,
       ).push(MaterialPageRoute(builder: (_) => const LibrarySeatReservePage()));
-      return;
-    }
-
-    if (id == 'semester_recap') {
-      await Navigator.of(
-        context,
-      ).push(MaterialPageRoute(builder: (_) => const SemesterRecapPage()));
       return;
     }
 

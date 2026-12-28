@@ -25,6 +25,7 @@ import '../widgets/app_motion.dart';
 import '../widgets/timetable_adjustment_form.dart';
 import 'agent_page.dart';
 import 'semester_courses_page.dart';
+import 'timetable_schedule_page.dart';
 
 enum _TimetableAction {
   semesterCourses,
@@ -88,8 +89,22 @@ class _TimetablePageState extends State<TimetablePage> {
                     : Icons.view_agenda_outlined,
                 size: 18,
               ),
-              label: Text(_dailyView ? '周视图' : '日视图'),
-              onPressed: () => setState(() => _dailyView = !_dailyView),
+              label: Text(_dailyView ? '周视图' : '日程图'),
+              onPressed: () {
+                if (_dailyView) {
+                  setState(() => _dailyView = false);
+                } else {
+                  Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => TimetableSchedulePage(
+                        courses: _courses,
+                        firstWeekMonday: _firstWeekMonday,
+                        adjustments: _adjustments,
+                      ),
+                    ),
+                  );
+                }
+              },
             ),
           PopupMenuButton<_TimetableAction>(
             tooltip: '课表功能',
@@ -166,8 +181,15 @@ class _TimetablePageState extends State<TimetablePage> {
                         key: _weeklyKey,
                         topInset: viewportInset,
                         onDaySelected: (date) {
-                          _dailyKey.currentState?.showDate(date);
-                          setState(() => _dailyView = true);
+                          Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => TimetableSchedulePage(
+                                courses: _courses,
+                                firstWeekMonday: _firstWeekMonday,
+                                adjustments: _adjustments,
+                              ),
+                            ),
+                          );
                         },
                         courses: _courses,
                         firstWeekMonday: _firstWeekMonday!,

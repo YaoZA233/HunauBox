@@ -4,6 +4,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+const double maxBackgroundBlurSigma = 12.0;
+
+/// Keeps background blur values compatible with the range exposed in settings.
+///
+/// This also protects rendering when an older preference (for example 30) is
+/// loaded or a settings object is created from an external source.
+double clampBackgroundBlurSigma(double value) {
+  return value.clamp(0.0, maxBackgroundBlurSigma).toDouble();
+}
+
 class AppBackgroundSettings {
   const AppBackgroundSettings({this.imagePath, this.blurSigma = 0});
 
@@ -11,6 +21,9 @@ class AppBackgroundSettings {
   final double blurSigma;
 
   bool get hasImage => imagePath != null && imagePath!.isNotEmpty;
+
+  /// The value safe to pass to ImageFilter.blur.
+  double get effectiveBlurSigma => clampBackgroundBlurSigma(blurSigma);
 
   AppBackgroundSettings copyWith({String? imagePath, double? blurSigma}) {
     return AppBackgroundSettings(
@@ -40,7 +53,7 @@ class AppBackgroundNotifier extends StateNotifier<AppBackgroundSettings> {
     final validPath = path != null && await File(path).exists() ? path : null;
     state = AppBackgroundSettings(
       imagePath: validPath,
-      blurSigma: blur.clamp(0, 30),
+      blurSigma: clampBackgroundBlurSigma(blur),
     );
   }
 
@@ -73,7 +86,7 @@ class AppBackgroundNotifier extends StateNotifier<AppBackgroundSettings> {
   }
 
   Future<void> updateBlur(double value) async {
-    final normalized = value.clamp(0, 30).toDouble();
+    final normalized = clampBackgroundBlurSigma(value);
     state = state.copyWith(blurSigma: normalized);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setDouble(_blurKey, normalized);

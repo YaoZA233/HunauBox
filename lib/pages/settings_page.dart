@@ -301,8 +301,8 @@ class _SettingsPageState extends State<SettingsPage> {
                               height: 150,
                               child: ImageFiltered(
                                 imageFilter: ImageFilter.blur(
-                                  sigmaX: background.blurSigma,
-                                  sigmaY: background.blurSigma,
+                                  sigmaX: background.effectiveBlurSigma,
+                                  sigmaY: background.effectiveBlurSigma,
                                 ),
                                 child: Transform.scale(
                                   scale: 1.04,
@@ -353,9 +353,11 @@ class _SettingsPageState extends State<SettingsPage> {
                           const SizedBox(height: 16),
                           Row(
                             children: [
-                              const Expanded(child: Text('高斯模糊')),
+                              const Expanded(child: Text('高斯模糊（0 为关闭，最大 12）')),
                               Text(
-                                background.blurSigma.toStringAsFixed(0),
+                                background.effectiveBlurSigma.toStringAsFixed(
+                                  0,
+                                ),
                                 style: TextStyle(
                                   color: Theme.of(
                                     context,
@@ -365,11 +367,11 @@ class _SettingsPageState extends State<SettingsPage> {
                             ],
                           ),
                           Slider(
-                            value: background.blurSigma,
+                            value: background.effectiveBlurSigma,
                             min: 0,
-                            max: 30,
-                            divisions: 30,
-                            label: background.blurSigma.toStringAsFixed(0),
+                            max: maxBackgroundBlurSigma,
+                            divisions: 12,
+                            label: background.effectiveBlurSigma.toStringAsFixed(0),
                             onChanged: (value) => ref
                                 .read(appBackgroundProvider.notifier)
                                 .updateBlur(value),

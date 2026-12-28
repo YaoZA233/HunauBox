@@ -464,7 +464,23 @@ void main() {
     );
     // The registry also exposes read-only service queries and guarded timetable
     // adjustment tools.
-    expect(tools.schemas, hasLength(23));
+    expect(tools.schemas, hasLength(24));
+    final scheduleContext = AgentToolContext(
+      cancelToken: CancelToken(),
+      confirm: (_, _) async => true,
+    );
+    final invalidSchedule = await tools.execute('add_schedule', {
+      'title': '组会',
+      'date': '2026-02-30',
+      'start': '14:00',
+    }, scheduleContext);
+    expect(invalidSchedule.toString(), contains('error'));
+    final missingTime = await tools.execute('add_schedule', {
+      'title': '组会',
+      'date': '2026-02-28',
+    }, scheduleContext);
+    expect(missingTime.toString(), contains('error'));
+
     expect(
       tools.schemas.map((schema) => schema['function']['name']),
       contains('submit_questionnaire'),

@@ -130,8 +130,8 @@ class _SmartHunanAgriAppState extends ConsumerState<SmartHunanAgriApp> {
           children: [
             ImageFiltered(
               imageFilter: ImageFilter.blur(
-                sigmaX: background.blurSigma,
-                sigmaY: background.blurSigma,
+                sigmaX: background.effectiveBlurSigma,
+                sigmaY: background.effectiveBlurSigma,
               ),
               child: Transform.scale(
                 scale: 1.04,

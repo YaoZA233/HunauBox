@@ -14,6 +14,7 @@ import 'agent_tool_registry.dart';
 import 'auth_guard.dart';
 import 'secure_storage_helper.dart';
 import 'timetable_storage.dart';
+import 'schedule_repository.dart';
 
 const agentServiceLabels = <String, String>{
   'timetable': '课表',
@@ -91,7 +92,60 @@ AgentToolRegistry buildCampusAgentTools(
 }) {
   const str = {'type': 'string'};
   const boolean = {'type': 'boolean'};
-  final tools = <AgentTool>[];
+  final tools = <AgentTool>[
+    AgentTool(
+      name: 'add_schedule',
+      label: '新增日程',
+      description:
+          '仅在用户明确要求创建且日期和开始时间确定时调用。日期或时间缺失、上午下午不明确时先追问，不得猜测。日期使用设备本地时区，时间使用24小时制。',
+      properties: const {
+        'title': {'type': 'string', 'description': '日程名称'},
+        'date': {'type': 'string', 'description': '本地日期 YYYY-MM-DD'},
+        'start': {'type': 'string', 'description': '本地开始时间 HH:mm，必须明确'},
+        'end': {'type': 'string', 'description': '可选，本地结束时间 HH:mm'},
+        'type': {'type': 'string', 'description': '可选，日程类型'},
+        'description': {'type': 'string', 'description': '可选，备注'},
+      },
+      requiredFields: const ['title', 'date', 'start'],
+      run: (args, ctx) async {
+        final title = (args['title'] as String).trim();
+        final date = args['date'] as String;
+        final start = args['start'] as String;
+        final end = args['end'] as String?;
+        if (title.isEmpty || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date)) {
+          throw const AgentException('请明确日程名称和有效日期 YYYY-MM-DD');
+        }
+        final parsed = DateTime.tryParse(date);
+        if (parsed == null || ScheduleRepository.dateKey(parsed) != date) {
+          throw const AgentException('日期无效，请确认日期');
+        }
+        bool validTime(String value) =>
+            RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$').hasMatch(value);
+        if (!validTime(start) ||
+            (end != null && (!validTime(end) || end.compareTo(start) <= 0))) {
+          throw const AgentException('请确认有效的开始和结束时间，结束时间须晚于开始时间');
+        }
+        final entry = ScheduleEntry(
+          title: title,
+          date: date,
+          start: start,
+          end: end,
+          type: (args['type'] as String?)?.trim().isNotEmpty == true
+              ? (args['type'] as String).trim()
+              : '自定义',
+          description: args['description'] as String?,
+        );
+        final approved = await ctx.askConfirmation(
+          '确认新增日程',
+          '$date $start${end == null ? '' : '–$end'}\n$title\n类型：${entry.type}${entry.description == null ? '' : '\n备注：${entry.description}'}',
+        );
+        if (!approved) return {'cancelled': true};
+        ctx.checkActive();
+        await ScheduleRepository.instance.add(entry);
+        return {'created': entry.toJson()};
+      },
+    ),
+  ];
   void add(
     String name,
     String label,
@@ -810,70 +864,57 @@ AgentToolRegistry buildCampusAgentTools(
     required: ['id'],
   );
 
-  add(
-    'query_notice',
-    '查询通知',
-    '读取最近一页校园通知，可用标题关键词筛选，不会标记已读。',
-    (a, ctx) async {
-      final result = await ref
-          .read(campusApiProvider)
-          .notices
-          .fetchMessageList();
-      final key = (a['keyword'] as String? ?? '').toLowerCase();
-      return {
-        'hasMore': result.hasMore,
-        'notices': result.messages
-            .where((m) => m.title.toLowerCase().contains(key))
-            .take(30)
-            .map(
-              (m) => {
-                'title': m.title,
-                'content': m.content.length > 1500
-                    ? m.content.substring(0, 1500)
-                    : m.content,
-                'sender': m.createrName,
-                'sendTime': m.sendTime,
-                'isRead': m.isRead,
-              },
-            )
-            .toList(),
-      };
-    },
-    properties: {'keyword': str},
-  );
+  add('query_notice', '查询通知', '读取最近一页校园通知，可用标题关键词筛选，不会标记已读。', (a, ctx) async {
+    final result = await ref.read(campusApiProvider).notices.fetchMessageList();
+    final key = (a['keyword'] as String? ?? '').toLowerCase();
+    return {
+      'hasMore': result.hasMore,
+      'notices': result.messages
+          .where((m) => m.title.toLowerCase().contains(key))
+          .take(30)
+          .map(
+            (m) => {
+              'title': m.title,
+              'content': m.content.length > 1500
+                  ? m.content.substring(0, 1500)
+                  : m.content,
+              'sender': m.createrName,
+              'sendTime': m.sendTime,
+              'isRead': m.isRead,
+            },
+          )
+          .toList(),
+    };
+  }, properties: {'keyword': str});
 
-  add(
-    'query_scores',
-    '查询成绩',
-    '查询当前学期成绩，或提供教务 semesterId 查询指定学期。',
-    (a, ctx) async {
-      final scoresGateway = ref.read(campusApiProvider).scores;
-      final semesters = await scoresGateway.fetchSemesterList();
-      final requestedId = a['semesterId'] as String?;
-      final targetSemester =
-          (requestedId != null && requestedId.isNotEmpty)
-              ? requestedId
-              : (semesters.where((s) => s.isActive).firstOrNull?.value ??
-                    semesters.firstOrNull?.value ??
-                    '');
-      final scores = await scoresGateway.fetchScores(semester: targetSemester);
-      return {
-        'semesters': semesters
-            .map((s) => {'semesterId': s.value, 'name': s.name})
-            .toList(),
-        'scores': scores
-            .map(
-              (s) => {
-                'courseName': s.courseName,
-                'score': s.score,
-                'credit': s.credit,
-              },
-            )
-            .toList(),
-      };
-    },
-    properties: {'semesterId': str},
-  );
+  add('query_scores', '查询成绩', '查询当前学期成绩，或提供教务 semesterId 查询指定学期。', (
+    a,
+    ctx,
+  ) async {
+    final scoresGateway = ref.read(campusApiProvider).scores;
+    final semesters = await scoresGateway.fetchSemesterList();
+    final requestedId = a['semesterId'] as String?;
+    final targetSemester = (requestedId != null && requestedId.isNotEmpty)
+        ? requestedId
+        : (semesters.where((s) => s.isActive).firstOrNull?.value ??
+              semesters.firstOrNull?.value ??
+              '');
+    final scores = await scoresGateway.fetchScores(semester: targetSemester);
+    return {
+      'semesters': semesters
+          .map((s) => {'semesterId': s.value, 'name': s.name})
+          .toList(),
+      'scores': scores
+          .map(
+            (s) => {
+              'courseName': s.courseName,
+              'score': s.score,
+              'credit': s.credit,
+            },
+          )
+          .toList(),
+    };
+  }, properties: {'semesterId': str});
 
   add('query_campus_card', '查询校园卡余额', '查询校园卡余额，只读，不创建充值订单。', (a, ctx) async {
     final info = await ref
@@ -1105,47 +1146,40 @@ AgentToolRegistry buildCampusAgentTools(
             .toList(),
       };
     },
-    properties: {
-      'date': str,
-      'nodeId': str,
-      'buildingId': str,
-    },
+    properties: {'date': str, 'nodeId': str, 'buildingId': str},
     required: ['date', 'nodeId'],
   );
 
-  add(
-    'query_sunshine',
-    '查询阳光服务',
-    '查询已提交的阳光服务诉求及办理状态，只读，不提交诉求。',
-    (a, ctx) async {
-      final items = await ref.read(campusApiProvider).sunshine.fetchLetters();
-      final keyword = (a['keyword'] as String? ?? '').trim().toLowerCase();
-      final filtered = items.where(
-        (item) =>
-            keyword.isEmpty ||
-            '${item.title} ${item.department} ${item.type}'
-                .toLowerCase()
-                .contains(keyword),
-      );
-      return {
-        'totalCount': filtered.length,
-        'tickets': filtered
-            .take(50)
-            .map(
-              (item) => {
-                'id': item.id,
-                'title': item.title,
-                'department': item.department,
-                'type': item.type,
-                'date': item.date,
-                'status': item.statusLabel,
-              },
-            )
-            .toList(),
-      };
-    },
-    properties: {'keyword': str},
-  );
+  add('query_sunshine', '查询阳光服务', '查询已提交的阳光服务诉求及办理状态，只读，不提交诉求。', (
+    a,
+    ctx,
+  ) async {
+    final items = await ref.read(campusApiProvider).sunshine.fetchLetters();
+    final keyword = (a['keyword'] as String? ?? '').trim().toLowerCase();
+    final filtered = items.where(
+      (item) =>
+          keyword.isEmpty ||
+          '${item.title} ${item.department} ${item.type}'
+              .toLowerCase()
+              .contains(keyword),
+    );
+    return {
+      'totalCount': filtered.length,
+      'tickets': filtered
+          .take(50)
+          .map(
+            (item) => {
+              'id': item.id,
+              'title': item.title,
+              'department': item.department,
+              'type': item.type,
+              'date': item.date,
+              'status': item.statusLabel,
+            },
+          )
+          .toList(),
+    };
+  }, properties: {'keyword': str});
 
   add('query_leave', '查询请假申请', '查询请假申请记录和审核状态，只读，不提交或撤销。', (a, ctx) async {
     final items = await ref.read(campusApiProvider).leave.fetchList();
@@ -1176,43 +1210,37 @@ AgentToolRegistry buildCampusAgentTools(
     };
   }, properties: {'keyword': str});
 
-  add(
-    'query_repairs',
-    '查询报修工单',
-    '查询报修平台工单，只读，不创建或取消工单。',
-    (a, ctx) async {
-      final orders = await ref
-          .read(campusApiProvider)
-          .repair
-          .fetchOrders(ongoing: a['ongoing'] != false);
-      final keyword = (a['keyword'] as String? ?? '').trim().toLowerCase();
-      final filtered = orders.where(
-        (item) =>
-            keyword.isEmpty ||
-            '${item.title} ${item.description} ${item.catalog} ${item.status}'
-                .toLowerCase()
-                .contains(keyword),
-      );
-      return {
-        'totalCount': filtered.length,
-        'orders': filtered
-            .take(50)
-            .map(
-              (item) => {
-                'id': item.id,
-                'code': item.code,
-                'title': item.title,
-                'catalog': item.catalog,
-                'status': item.status,
-                'description': item.description,
-                'department': item.department,
-              },
-            )
-            .toList(),
-      };
-    },
-    properties: {'ongoing': boolean, 'keyword': str},
-  );
+  add('query_repairs', '查询报修工单', '查询报修平台工单，只读，不创建或取消工单。', (a, ctx) async {
+    final orders = await ref
+        .read(campusApiProvider)
+        .repair
+        .fetchOrders(ongoing: a['ongoing'] != false);
+    final keyword = (a['keyword'] as String? ?? '').trim().toLowerCase();
+    final filtered = orders.where(
+      (item) =>
+          keyword.isEmpty ||
+          '${item.title} ${item.description} ${item.catalog} ${item.status}'
+              .toLowerCase()
+              .contains(keyword),
+    );
+    return {
+      'totalCount': filtered.length,
+      'orders': filtered
+          .take(50)
+          .map(
+            (item) => {
+              'id': item.id,
+              'code': item.code,
+              'title': item.title,
+              'catalog': item.catalog,
+              'status': item.status,
+              'description': item.description,
+              'department': item.department,
+            },
+          )
+          .toList(),
+    };
+  }, properties: {'ongoing': boolean, 'keyword': str});
 
   add(
     'open_campus_service',
