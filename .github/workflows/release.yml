@@ -42,13 +42,13 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings lib test
 
       - name: Build Android release APK
-        run: flutter build apk --release
+        run: flutter build apk --release --split-per-abi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: app-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/*-release.apk
           retention-days: 14
           if-no-files-found: error
 
@@ -58,4 +58,4 @@ jobs:
         with:
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
-          files: build/app/outputs/flutter-apk/app-release.apk
+          files: build/app/outputs/flutter-apk/*-release.apk

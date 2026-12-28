@@ -22,7 +22,12 @@ class ChaoxingAvatarService {
   Future<String?> loadOrFetch() async {
     if (kIsWeb) return null;
     final uid = _currentUid();
-    if (uid == null) return null;
+    if (uid == null) {
+      if (kDebugMode) {
+        debugPrint('Chaoxing avatar: no UID cookie after WebView sync');
+      }
+      return null;
+    }
 
     final prefs = await SharedPreferences.getInstance();
     final cachedUid = prefs.getString(_uidKey);
@@ -37,7 +42,7 @@ class ChaoxingAvatarService {
     if (dio == null) return null;
     try {
       var uri = Uri.parse(
-        'https://photo.chaoxing.com/p/${Uri.encodeComponent(uid)}_480',
+        'https://photo.chaoxing.com/p/${Uri.encodeComponent(uid)}_100',
       );
       for (var attempt = 0; attempt < 5; attempt++) {
         final response = await dio.get<List<int>>(
@@ -51,12 +56,20 @@ class ChaoxingAvatarService {
         if ([301, 302, 303, 307, 308].contains(response.statusCode)) {
           final location = response.headers.value('location');
           if (location == null) {
+            if (kDebugMode) {
+              debugPrint('Chaoxing avatar: redirect had no location');
+            }
             return null;
           }
           final next = uri.resolve(location);
           if (next.scheme != 'https' ||
               next.userInfo.isNotEmpty ||
-              next.host != 'photo.chaoxing.com') {
+              next.host.toLowerCase() != 'photo.chaoxing.com') {
+            if (kDebugMode) {
+              debugPrint(
+                'Chaoxing avatar: rejected redirect to an untrusted host',
+              );
+            }
             return null;
           }
           uri = next;
@@ -68,6 +81,13 @@ class ChaoxingAvatarService {
             !contentType.toLowerCase().startsWith('image/') ||
             bytes == null ||
             bytes.isEmpty) {
+          if (kDebugMode) {
+            debugPrint(
+              'Chaoxing avatar: rejected response '
+              'status=${response.statusCode}, contentType=$contentType, '
+              'bytes=${bytes?.length ?? 0}',
+            );
+          }
           return null;
         }
 
@@ -78,10 +98,19 @@ class ChaoxingAvatarService {
         await File(path).writeAsBytes(bytes, flush: true);
         await prefs.setString(_uidKey, uid);
         await prefs.setString(_pathKey, path);
+        if (kDebugMode) {
+          debugPrint('Chaoxing avatar: cached image successfully');
+        }
         return path;
       }
-    } catch (_) {
-      // A remote avatar is optional; callers retain the initials/icon fallback.
+      if (kDebugMode) {
+        debugPrint('Chaoxing avatar: redirect limit reached');
+      }
+    } catch (error) {
+      // Never include URLs or cookie values in diagnostics: the URL contains UID.
+      if (kDebugMode) {
+        debugPrint('Chaoxing avatar: request failed (${error.runtimeType})');
+      }
     }
     return null;
   }

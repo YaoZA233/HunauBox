@@ -187,6 +187,7 @@ class _TimetablePageState extends State<TimetablePage> {
                                 courses: _courses,
                                 firstWeekMonday: _firstWeekMonday,
                                 adjustments: _adjustments,
+                                initialDate: date,
                               ),
                             ),
                           );

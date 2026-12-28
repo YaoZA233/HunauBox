@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:smart_hunan_agri/pages/help_feedback_page.dart';
@@ -40,7 +41,11 @@ void main() {
         course('第二节', day: 2, start: 2, end: 2),
         course('第一节', day: 2, start: 1, end: 1),
       ]);
-    await tester.pumpWidget(MaterialApp(home: TimetablePage(storage: storage)));
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(home: TimetablePage(storage: storage)),
+      ),
+    );
     await tester.pumpAndSettle();
     final first = tester.getTopLeft(find.text('第一节'));
     final second = tester.getTopLeft(find.text('第二节'));
@@ -49,10 +54,12 @@ void main() {
     await tester.tap(find.text('周二'));
     await tester.pumpAndSettle();
     expect(
-      find.text('${tuesday.year}年${tuesday.month}月${tuesday.day}日'),
+      find.text(
+        '${tuesday.month}月${tuesday.day}日 · 星期${'一二三四五六日'[tuesday.weekday - 1]}',
+      ),
       findsOneWidget,
     );
-    expect(find.text('08:55'), findsOneWidget);
+    expect(find.text('第二节'), findsOneWidget);
   });
 
   testWidgets('周表课程名和教室完整展示，重叠课程可分别查看且窄屏不溢出', (tester) async {

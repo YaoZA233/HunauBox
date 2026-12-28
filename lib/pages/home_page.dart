@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,6 +14,7 @@ import '../providers/notice_provider.dart';
 import '../providers/campus_api_provider.dart';
 import '../providers/background_provider.dart';
 import '../services/auth_guard.dart';
+import '../services/app_cookie_manager.dart';
 import '../services/course_schedule_service.dart';
 import '../services/secure_storage_helper.dart';
 import '../services/local_avatar_store.dart';
@@ -83,6 +85,7 @@ class _HomePageState extends ConsumerState<HomePage>
   final _localAvatarStore = LocalAvatarStore();
   bool _attemptedAutoLogin = false;
   bool _isLoadingChaoxingAvatar = false;
+  bool _refreshChaoxingAvatarAfterCurrentLoad = false;
   bool _localAvatarLoaded = false;
 
   bool _isLoadingTimetable = false;
@@ -234,29 +237,53 @@ class _HomePageState extends ConsumerState<HomePage>
         _localAvatarLoaded = true;
       });
     }
-    if (path == null) {
-      _loadChaoxingAvatar();
-    }
+    // Sync the remote avatar even while a custom image remains the display
+    // override. The remote image can then be selected immediately on restore.
+    _loadChaoxingAvatar();
   }
 
   Future<void> _loadChaoxingAvatar() async {
-    if (!_localAvatarLoaded ||
-        _localAvatarPath != null ||
-        _isLoadingChaoxingAvatar) {
+    if (!_localAvatarLoaded) return;
+    if (_isLoadingChaoxingAvatar) {
+      // A login can finish while the initial anonymous sync is still running.
+      // Queue one authenticated retry instead of dropping that request.
+      _refreshChaoxingAvatarAfterCurrentLoad = true;
       return;
     }
     if (mounted) setState(() => _isLoadingChaoxingAvatar = true);
     try {
       final api = ref.read(campusApiProvider);
+      // Chaoxing sign-in cookies can live in Android WebView's cookie store,
+      // not CampusCookieJar. Import the relevant session cookies before
+      // looking up the UID used by the photo service.
+      await ref
+          .read(appCookieManagerProvider)
+          .syncMultiDomainCookiesFromWebView(null, const [
+            'https://passport2.chaoxing.com',
+            'https://mooc1.chaoxing.com',
+            'https://learn.chaoxing.com',
+            'https://im.chaoxing.com',
+          ]);
       final path = await ChaoxingAvatarService(
         dio: api.sessionDio.dio,
         cookieJar: api.cookieJar,
       ).loadOrFetch();
-      if (mounted && _localAvatarPath == null && path != null) {
+      // Keep the synced avatar ready even when a custom local avatar currently
+      // takes display priority. Removing the override can then reveal it
+      // immediately, without needing another network request.
+      if (mounted && path != null) {
         setState(() => _avatarUrl = path);
+      }
+    } catch (error) {
+      if (kDebugMode) {
+        debugPrint('Chaoxing avatar sync failed (${error.runtimeType})');
       }
     } finally {
       if (mounted) setState(() => _isLoadingChaoxingAvatar = false);
+      if (_refreshChaoxingAvatarAfterCurrentLoad) {
+        _refreshChaoxingAvatarAfterCurrentLoad = false;
+        if (mounted) Future.microtask(_loadChaoxingAvatar);
+      }
     }
   }
 
@@ -582,7 +609,11 @@ class _HomePageState extends ConsumerState<HomePage>
                     ),
             ),
             if (_isLoading || _isLoadingChaoxingAvatar)
-              Positioned.fill(
+              Positioned(
+                left: -4,
+                top: -4,
+                width: 56,
+                height: 56,
                 child: GoogleAvatarLoadingRing(
                   isLoading: true,
                   size: 56,
@@ -873,6 +904,7 @@ class _HomePageState extends ConsumerState<HomePage>
               onTap: _isLoading ? null : _openProfile,
               child: Stack(
                 alignment: Alignment.center,
+                clipBehavior: Clip.none,
                 children: [
                   AnimatedScale(
                     scale: _isLoading ? 0.92 : 1.0,
@@ -919,28 +951,34 @@ class _HomePageState extends ConsumerState<HomePage>
                     ),
                   ),
                   if (_isLoading || _isLoadingChaoxingAvatar)
-                    Positioned.fill(
+                    Positioned(
+                      left: -4,
+                      top: -4,
+                      width: 56,
+                      height: 56,
                       child: GoogleAvatarLoadingRing(
                         isLoading: true,
                         size: 56,
                         avatar: CircleAvatar(
                           radius: 24,
-                          backgroundColor:
-                              Theme.of(context).colorScheme.primaryContainer,
+                          backgroundColor: Theme.of(
+                            context,
+                          ).colorScheme.primaryContainer,
                           backgroundImage: _localAvatarPath != null
                               ? FileImage(File(_localAvatarPath!))
-                                  as ImageProvider
+                                    as ImageProvider
                               : _isLoggedIn && _avatarUrl != null
                               ? FileImage(File(_avatarUrl!))
                               : null,
-                          child: _localAvatarPath != null ||
+                          child:
+                              _localAvatarPath != null ||
                                   (_isLoggedIn && _avatarUrl != null)
                               ? null
                               : Icon(
                                   Icons.person,
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onPrimaryContainer,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onPrimaryContainer,
                                 ),
                         ),
                       ),

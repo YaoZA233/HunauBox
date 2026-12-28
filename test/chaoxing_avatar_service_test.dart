@@ -1,5 +1,7 @@
 import 'package:chilleast_core/chilleast_core.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:smart_hunan_agri/services/chaoxing_avatar_service.dart';
 
@@ -45,4 +47,38 @@ void main() {
       expect(path, isNull);
     },
   );
+  test('requests the standard Chaoxing avatar variant over HTTPS', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    final jar = CampusCookieJar()
+      ..absorbFromResponse(Uri.parse('https://passport2.chaoxing.com/login'), [
+        'UID=test-user; Path=/; Secure',
+      ]);
+    Uri? requestedUri;
+    final dio = Dio()
+      ..interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            requestedUri = options.uri;
+            handler.resolve(
+              Response<List<int>>(
+                requestOptions: options,
+                statusCode: 404,
+                data: const [],
+              ),
+            );
+          },
+        ),
+      );
+
+    final path = await ChaoxingAvatarService(
+      dio: dio,
+      cookieJar: jar,
+    ).loadOrFetch();
+
+    expect(path, isNull);
+    expect(requestedUri?.scheme, 'https');
+    expect(requestedUri?.host, 'photo.chaoxing.com');
+    expect(requestedUri?.path, '/p/test-user_100');
+  });
 }

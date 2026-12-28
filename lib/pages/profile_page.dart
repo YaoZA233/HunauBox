@@ -234,19 +234,31 @@ class _ProfilePageState extends State<ProfilePage> {
                             color: colors.onSurfaceVariant,
                           ),
                         ),
-                        if (_localAvatarPath != null)
+                        if (_localAvatarPath != null) ...[
+                          Text(
+                            '本地头像正在覆盖学习通头像',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
                           TextButton.icon(
                             onPressed: _restoreDefaultAvatar,
                             icon: const Icon(
                               Icons.restart_alt_rounded,
                               size: 17,
                             ),
-                            label: const Text('恢复默认头像'),
+                            label: Text(
+                              widget.avatarUrl?.isNotEmpty == true
+                                  ? '使用学习通头像'
+                                  : '移除本地头像',
+                            ),
                             style: TextButton.styleFrom(
                               visualDensity: VisualDensity.compact,
                               padding: EdgeInsets.zero,
                             ),
                           ),
+                        ],
                       ],
                     ),
                   ),

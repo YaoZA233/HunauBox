@@ -126,16 +126,18 @@ flutter run
 
 ### Android APK
 
-```bash
-flutter build apk --release
-```
-
-输出：`build/app/outputs/flutter-apk/app-release.apk`
-
-按 ABI 拆分：
+默认推荐按 ABI 拆分，避免一个 APK 同时携带多种 CPU 架构的 Flutter 原生库：
 
 ```bash
 flutter build apk --release --split-per-abi
+```
+
+输出到 `build/app/outputs/flutter-apk/`，分别为 `app-arm64-v8a-release.apk`、
+`app-armeabi-v7a-release.apk` 和 `app-x86_64-release.apk`。大多数较新的安卓手机
+安装 `arm64-v8a` 版本即可。若确实需要单个兼容多架构的 APK，可运行：
+
+```bash
+flutter build apk --release
 ```
 
 ### Android App Bundle

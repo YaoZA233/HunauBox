@@ -1,9 +1,11 @@
 import 'package:chilleast_core/chilleast_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:smart_hunan_agri/models/timetable_adjustment.dart';
 import 'package:smart_hunan_agri/pages/timetable_page.dart';
+import 'package:smart_hunan_agri/pages/timetable_schedule_page.dart';
 import 'package:smart_hunan_agri/services/timetable_adjustment_service.dart';
 import 'package:smart_hunan_agri/widgets/course_detail_sheet.dart';
 import 'package:smart_hunan_agri/widgets/daily_calendar_view.dart';
@@ -259,7 +261,7 @@ void main() {
     expect(find.text('当天没有课程'), findsOneWidget);
   });
 
-  testWidgets('周日视图切换保留位置，菜单在日视图返回今天', (tester) async {
+  testWidgets('课表中的日程图入口打开按天浏览的日程页面', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 780));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final today = DateUtils.dateOnly(DateTime.now());
@@ -270,38 +272,22 @@ void main() {
     );
     final storage = MemoryTimetableStorage(firstMonday);
     await tester.pumpWidget(
-      MaterialApp(
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(1.4)),
-          child: child!,
-        ),
-        home: TimetablePage(storage: storage),
+      ProviderScope(
+        child: MaterialApp(home: TimetablePage(storage: storage)),
       ),
     );
     await tester.pumpAndSettle();
     expect(find.byType(WeeklyCalendarView), findsOneWidget);
-    expect(find.textContaining('今日课程'), findsNothing);
-    await tester.tap(find.text('日视图'));
+
+    await tester.tap(find.text('日程图'));
     await tester.pumpAndSettle();
-    expect(find.byType(DailyCalendarView), findsOneWidget);
-    expect(find.textContaining('今日课程'), findsOneWidget);
-    await tester.tap(find.byTooltip('下一周'));
-    await tester.pumpAndSettle();
-    final next = DateTime(today.year, today.month, today.day + 7);
-    final label = '${next.year}年${next.month}月${next.day}日';
-    expect(find.text(label), findsOneWidget);
-    await tester.tap(find.text('周视图'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('日视图'));
-    await tester.pumpAndSettle();
-    expect(find.text(label), findsOneWidget);
-    await tester.tap(find.byTooltip('课表功能'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('回到今天'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('今日课程'), findsOneWidget);
+    expect(find.byType(TimetableSchedulePage), findsOneWidget);
+    expect(
+      find.text(
+        '${today.month}月${today.day}日 · 星期${'一二三四五六日'[today.weekday - 1]}',
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 

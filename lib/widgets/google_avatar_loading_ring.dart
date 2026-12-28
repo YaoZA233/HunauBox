@@ -78,7 +78,9 @@ class _GoogleAvatarLoadingRingState extends State<GoogleAvatarLoadingRing>
             child: child,
           ),
           child: Padding(
-            padding: const EdgeInsets.all(8),
+            // A 56px ring leaves a 48px avatar inside it, so the spinner
+            // stays outside the portrait instead of covering it.
+            padding: const EdgeInsets.all(4),
             child:
                 widget.avatar ??
                 CircleAvatar(
@@ -119,26 +121,40 @@ class _GoogleRingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
-    final radius = size.shortestSide / 2 - 3;
+    final radius = size.shortestSide / 2 - 3.5;
     final rect = Rect.fromCircle(center: center, radius: radius);
-    final gap = active ? .075 : .105;
-    final sweep = (math.pi * 2 / 4) - gap;
+
     final paint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = active ? 3.5 : 2.5
+      ..strokeWidth = active ? 3.25 : 2.4
       ..strokeCap = StrokeCap.round;
+    const slot = math.pi / 2;
+    const gap = .12;
+    final sweep = active ? .76 : slot - gap;
 
     for (var i = 0; i < _colors.length; i++) {
-      paint.color = active
+      final color = active
           ? _colors[i]
-          : Color.lerp(_colors[i], colorScheme.surface, .38)!;
-      canvas.drawArc(
-        rect,
-        -math.pi / 2 + rotation + i * (math.pi * 2 / 4) + gap / 2,
-        sweep,
-        false,
-        paint,
-      );
+          : Color.lerp(_colors[i], colorScheme.surface, .44)!;
+      final start = -math.pi / 2 + rotation + i * slot + gap / 2;
+      if (active) {
+        // A restrained halo adds depth at small sizes; the foreground stroke
+        // remains sharp so the ring feels polished rather than neon-heavy.
+        canvas.drawArc(
+          rect,
+          start,
+          sweep,
+          false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 5.5
+            ..strokeCap = StrokeCap.round
+            ..color = color.withValues(alpha: .13)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+        );
+      }
+      paint.color = color;
+      canvas.drawArc(rect, start, sweep, false, paint);
     }
   }
 
